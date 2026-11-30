@@ -142,6 +142,9 @@ async function run(): Promise<void> {
     console.log('📦 Aplicando migraciones (db/12-initiative-signoffs-notes.sql)...');
     await client.query(readFileSync(join(process.cwd(), 'db', '12-initiative-signoffs-notes.sql'), 'utf8'));
 
+    console.log('📦 Aplicando migraciones (db/13-dept-task-notes.sql)...');
+    await client.query(readFileSync(join(process.cwd(), 'db', '13-dept-task-notes.sql'), 'utf8'));
+
     const seed = buildSeedData();
     const stageCount = Number((await client.query('SELECT COUNT(*)::int AS c FROM workflow_stages')).rows[0].c);
 
@@ -236,6 +239,39 @@ async function run(): Promise<void> {
             entry.newValue != null ? JSON.stringify(entry.newValue) : null,
             entry.overrideMetadata ? JSON.stringify(entry.overrideMetadata) : null, entry.createdAt,
           ],
+        );
+      }
+      // Spec 006: tareas de área de la demo con sus notas de seguimiento.
+      for (const task of seed.deptTasks ?? []) {
+        await client.query(
+          `INSERT INTO dept_tasks (
+            id, title, description, department, status, assignee_id, initiative_id, due_date, created_by, created_at, updated_at,
+            is_archived, code, estimated_hours, sprint_id
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (id) DO NOTHING`,
+          [
+            task.id, task.title, task.description, task.department, task.status, task.assigneeId, task.initiativeId,
+            task.dueDate, task.createdBy, task.createdAt, task.updatedAt, task.isArchived, task.code, task.estimatedHours,
+            task.sprintId,
+          ],
+        );
+      }
+      for (const note of seed.deptTaskNotes ?? []) {
+        await client.query(
+          `INSERT INTO dept_task_notes (
+            id, task_id, kind, body, author_id, author_department, created_at, version, edited_at, edited_by,
+            is_removed, removed_by, removed_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (id) DO NOTHING`,
+          [
+            note.id, note.taskId, note.kind, note.body, note.authorId, note.authorDepartment, note.createdAt, note.version,
+            note.editedAt, note.editedBy, note.isRemoved, note.removedBy, note.removedAt,
+          ],
+        );
+      }
+      for (const revision of seed.deptTaskNoteRevisions ?? []) {
+        await client.query(
+          `INSERT INTO dept_task_note_revisions (id, note_id, version, kind, body, replaced_by, replaced_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
+          [revision.id, revision.noteId, revision.version, revision.kind, revision.body, revision.replacedBy, revision.replacedAt],
         );
       }
 

@@ -9,6 +9,7 @@ import type {
   PriorityLevel,
   PriorityReason,
   StopReason,
+  TaskNoteKind,
   TaskStatus,
   TshirtSize,
   PullRequestState,
@@ -161,6 +162,9 @@ export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
   DEPARTMENT_REQUEST_ATTACHMENT_REMOVED: 'Adjunto retirado de una petición entre áreas',
   DEPARTMENT_REQUEST_REASSIGNED: 'Petición entre áreas reasignada',
   TASK_READ: 'Tarea de área leída',
+  TASK_NOTE_ADDED: 'Nota de seguimiento añadida a una tarea',
+  TASK_NOTE_EDITED: 'Nota de seguimiento editada',
+  TASK_NOTE_REMOVED: 'Nota de seguimiento retirada',
   STAGE_SIGNOFF_GRANTED: 'Aprobación de área registrada',
   STAGE_SIGNOFF_REVOKED: 'Aprobación de área retirada',
   CUSTOM_CHECK_ADDED: 'Casilla adicional añadida',
@@ -206,6 +210,20 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   DOING: 'En curso',
   REVIEW: 'En revisión',
   DONE: 'Hecha',
+};
+
+/** Spec 006: tipo de nota de seguimiento. El pictograma va aparte, con `aria-hidden`. */
+export const TASK_NOTE_KIND_LABELS: Record<TaskNoteKind, string> = {
+  UPDATE: 'Seguimiento',
+  WAITING: 'En espera',
+  BLOCKED: 'Bloqueada',
+};
+
+/** Pictogramas que fija la especificación (⏳ espera, ⛔ bloqueo); el seguimiento no lleva. */
+export const TASK_NOTE_KIND_GLYPHS: Record<TaskNoteKind, string | null> = {
+  UPDATE: null,
+  WAITING: '⏳',
+  BLOCKED: '⛔',
 };
 
 export const PULL_REQUEST_STATE_LABELS: Record<PullRequestState, string> = {
