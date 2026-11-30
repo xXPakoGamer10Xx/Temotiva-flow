@@ -11,7 +11,7 @@ Documentos de referencia:
 
 ## 1. Contexto del proyecto
 
-Sistema de gestión, trazabilidad y coordinación de **iniciativas** interdepartamentales (`TEMO-XXX`) a través de 7 fases secuenciales cerradas, con dependencias entre departamentos (🆘), bloqueos, checklist de salida obligatoria por fase, avance excepcional auditable y caja negra (audit log inmutable).
+Sistema de gestión, trazabilidad y coordinación de **iniciativas** interdepartamentales (`TEMO-XXX`) a través de 7 fases secuenciales cerradas, con dependencias entre departamentos (🆘), bloqueos, aprobaciones obligatorias por área en cada fase, avance excepcional auditable y caja negra (audit log inmutable).
 
 - Front-end con App Router (Next.js 16), capa de datos en memoria tras la interfaz `DataStore` (con snapshot opcional en `.data/`), y autenticación real con Google contra una **lista de acceso** en la tabla `users`.
 - **UI en español, código en inglés.**
@@ -93,7 +93,7 @@ db/01-schema.sql          # DDL PostgreSQL con las extensiones V1 marcadas
 
 ## 5. Reglas de negocio invariantes (no violarlas)
 
-1. **Compuerta de salida:** `Avanzar Fase` exige checklist de la fase actual al 100%. Si falta → mostrar panel con los pendientes y acciones: `[Solicitar a Departamento Responsable]` (crea dependencia en un clic) y `[🚨 Solicitar Avance Excepcional]`. Nunca un error pasivo.
+1. **Compuerta de salida:** `Avanzar Fase` exige las aprobaciones de área de la fase actual (`STAGE_SIGNOFF_MATRIX`), cada una con su requisito extra: nota o «Sin observaciones» (Legal, Ciber) y talla T-shirt (Tech en Viabilidad). Además exige una **nota de avance** (≥20), también por override y al arrastrar. Los items de `stage_checklists` son guía no bloqueante. Si falta → mostrar panel con los pendientes y acciones: `[Solicitar a Departamento Responsable]` (crea dependencia en un clic) y `[🚨 Solicitar Avance Excepcional]`. Nunca un error pasivo.
 2. **Override:** solo `LEAD` (su área) / `EXECUTIVE` (total). Formulario bloqueante: pendientes, motivo (≥30), riesgo (≥30) y el botón se habilita solo al escribir `CONFIRMAR EXCEPCION`. Servidor: validar rol, registrar `EXCEPTION_OVERRIDE` con IP/User-Agent en `override_metadata`, dejar marca permanente ⚠️ en la tarjeta.
 3. **No-ping-pong:** abrir una dependencia NO cambia `owner_department`. Si `is_blocking == true` → `is_blocked = true` automático; al resolver la última bloqueante → `is_blocked = false`.
 4. **SLE neto:** el tiempo con `is_blocked == true` no cuenta contra el SLE.
@@ -101,14 +101,17 @@ db/01-schema.sql          # DDL PostgreSQL con las extensiones V1 marcadas
 6. **Propiedad:** al avanzar de fase, `owner_department = default_owner_department` de la nueva fase y `current_assignee_id = NULL`. Reasignación solo LEAD/EXECUTIVE con motivo → evento `OWNER_REASSIGNED`.
 7. **Prioridad:** crear iniciativa exige `priority` + `priority_reason` (motivo obligatorio).
 8. **Ciclo de vida:** archivado = soft-delete (`is_archived`); las entidades nunca se borran físicamente y el audit log permanece intacto.
-9. **Fases:** 7 cerradas y secuenciales: IDEACIÓN → VIABILIDAD → CO-DISEÑO → READY → DESARROLLO → QA & STAGING → PRODUCCIÓN. Sin saltos sin compuerta. Una fase **futura** (nunca la actual, ni IDEACIÓN ni PRODUCCIÓN) solo se omite marcada "No aplica" por el LEAD del área dueña de esa fase o EXECUTIVE, con motivo (≥30) y evento `STAGE_SKIPPED`/`STAGE_RESTORED`; la compuerta de la fase actual sigue exigiéndose.
-10. **Compuerta por departamento:** cada item de checklist lo marca su `responsible_department` (EXECUTIVE puede sobre cualquiera). No se marcan items de otra fase.
+9. **Fases:** 7 cerradas y secuenciales: IDEACIÓN → VIABILIDAD → DISEÑO (clave `CO_DESIGN`) → READY → DESARROLLO → QA & STAGING → PRODUCCIÓN. Sin saltos sin compuerta. Una fase **futura** (nunca la actual, ni IDEACIÓN ni PRODUCCIÓN) solo se omite marcada "No aplica" por el LEAD del área dueña de esa fase o EXECUTIVE, con motivo (≥30) y evento `STAGE_SKIPPED`/`STAGE_RESTORED`; la compuerta de la fase actual sigue exigiéndose.
+10. **Compuerta por departamento:** cada aprobación la registra una persona de su área (EXECUTIVE puede sobre cualquiera) y solo en la fase actual. Los items de checklist los marca su `responsible_department`; no se marcan items de otra fase.
 11. **Acceso:** la tabla `users` es la lista de acceso; sin perfil activo no hay sesión.
 12. **Áreas múltiples:** una persona puede llevar varias. Toda comprobación es `session.departments.includes(x)` (o `belongsTo`), **nunca** `session.department === x`.
 13. **Jerarquía de altas:** EXECUTIVE crea a cualquiera; LEAD solo miembros y solo dentro de sus áreas; MEMBER a nadie. Nadie otorga rol ni área que no tenga, ni se revoca o asciende a sí mismo.
 14. **Ámbito del trabajo:** avanzar fase, asignar y parar exigen pertenecer al `owner_department` (o ser EXECUTIVE). La prioridad exige LEAD del área o EXECUTIVE. Los campos descriptivos siguen abiertos a todos (§1.3).
 15. **Parada:** nunca se escribe `is_blocked` a mano desde un servicio; se llama a `recomputeBlockState`, que concilia la causa manual con las dependencias bloqueantes y decide si hay evento.
 16. **Supresión:** "eliminar" es baja lógica; la anonimización conserva la fila y no filtra el correo al log. Nunca se borra físicamente una persona.
+17. **Finalización:** solo desde PRODUCCIÓN, con la aprobación de Tech y nota de cierre, sin override. La iniciativa finalizada (`finalized_at`) es de solo lectura (`assertInitiativeOpen`) y sale de tablero, radar, Mi trabajo, push y métricas operativas; vive en `/finalizadas`.
+18. **Notas de avance:** `initiative_stage_notes` es append-only; el avance y su nota se guardan en una sola transacción condicional por fase.
+19. **Notas de tareas:** son solo aviso (nunca tocan `is_blocked` ni el SLE). Editan y retiran solo el autor o EXECUTIVE; cada edición guarda la versión anterior y usa `expectedVersion`. La caja negra guarda ids, tipo y longitud, nunca el texto.
 
 ---
 
