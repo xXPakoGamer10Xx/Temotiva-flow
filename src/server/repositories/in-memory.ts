@@ -67,16 +67,8 @@ export class InMemoryDataStore implements DataStore {
   private sleRiskNotices = new Map<string, SleRiskNotice>();
   /** Spec 003: ciclos de lectura, en orden de alta. */
   private deptTaskReads: DeptTaskReadCycle[] = [];
-<<<<<<< Updated upstream
-=======
   private deptTaskNotes = new Map<string, DeptTaskNote>();
   private deptTaskNoteRevisions: DeptTaskNoteRevision[] = [];
-  /** Spec 005: por `${initiativeId}::${stageId}::${department}`, la PK del DDL. */
-  private stageSignoffs = new Map<string, StageSignoff>();
-  /** Spec 005: append-only, en orden de alta. */
-  private stageNotes: StageNote[] = [];
-  private customChecks = new Map<string, CustomCheck>();
->>>>>>> Stashed changes
   private activityLog: ActivityLogEntry[] = [];
   private onChange: (() => void) | null = null;
 
@@ -171,14 +163,8 @@ export class InMemoryDataStore implements DataStore {
       pushSubscriptions: [...this.pushSubscriptions.values()].map(clone),
       sleRiskNotices: [...this.sleRiskNotices.values()].map(clone),
       deptTaskReads: this.deptTaskReads.map(clone),
-<<<<<<< Updated upstream
-=======
       deptTaskNotes: [...this.deptTaskNotes.values()].map(clone),
       deptTaskNoteRevisions: this.deptTaskNoteRevisions.map(clone),
-      stageSignoffs: [...this.stageSignoffs.values()].map(clone),
-      stageNotes: this.stageNotes.map(clone),
-      customChecks: [...this.customChecks.values()].map(clone),
->>>>>>> Stashed changes
       activityLog: this.activityLog.map(clone),
     };
   }

@@ -110,18 +110,9 @@ export const ACTION_TYPES = [
   'DEPARTMENT_REQUEST_ATTACHMENT_REMOVED',
   'DEPARTMENT_REQUEST_REASSIGNED',
   'TASK_READ',
-<<<<<<< Updated upstream
-=======
-  'STAGE_SIGNOFF_GRANTED',
-  'STAGE_SIGNOFF_REVOKED',
-  'CUSTOM_CHECK_ADDED',
-  'CUSTOM_CHECK_UPDATED',
-  'CUSTOM_CHECK_REMOVED',
-  'INITIATIVE_FINALIZED',
   'TASK_NOTE_ADDED',
   'TASK_NOTE_EDITED',
   'TASK_NOTE_REMOVED',
->>>>>>> Stashed changes
 ] as const;
 export type ActionType = (typeof ACTION_TYPES)[number];
 

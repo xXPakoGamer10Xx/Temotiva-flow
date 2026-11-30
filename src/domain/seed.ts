@@ -71,16 +71,9 @@ export interface SeedData {
   sleRiskNotices?: SleRiskNotice[];
   /** Opcional: las semillas y snapshots anteriores a la confirmación de lectura (spec 003) no lo traen. */
   deptTaskReads?: DeptTaskReadCycle[];
-<<<<<<< Updated upstream
-=======
-  /** Opcionales: las semillas y snapshots anteriores a la spec 005 no los traen. */
-  stageSignoffs?: StageSignoff[];
-  stageNotes?: StageNote[];
-  customChecks?: CustomCheck[];
   /** Opcionales: las semillas y snapshots anteriores a la spec 006 no los traen. */
   deptTaskNotes?: DeptTaskNote[];
   deptTaskNoteRevisions?: DeptTaskNoteRevision[];
->>>>>>> Stashed changes
 }
 
 /** Claves legibles de los usuarios semilla; sus `id` son UUID como exige el DDL. */
@@ -1165,16 +1158,10 @@ export function buildSeedData(now: Date = new Date()): SeedData {
   const { deptTasks, deptTaskNotes, deptTaskNoteRevisions } = seedDeptTaskNotes(hoursAgo);
 
   return {
-<<<<<<< Updated upstream
     users: seedUsers(),
-=======
-    users,
     deptTasks,
     deptTaskNotes,
     deptTaskNoteRevisions,
-    stageSignoffs,
-    stageNotes,
->>>>>>> Stashed changes
     stages: SEED_STAGES.map((stage) => ({ ...stage })),
     checklistItems: SEED_CHECKLIST_ITEMS.map((item) => ({ ...item })),
     initiatives,
