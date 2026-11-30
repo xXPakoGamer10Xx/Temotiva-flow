@@ -77,13 +77,6 @@ export function AuditTab({ detail }: { detail: InitiativeDetailView }) {
                   <dt className="inline font-semibold">Riesgo asumido: </dt>
                   <dd className="inline">{entry.overrideMetadata.riskAccepted}</dd>
                 </div>
-                <div>
-                  <dt className="inline font-semibold">Origen: </dt>
-                  <dd className="inline font-mono">
-                    {entry.overrideMetadata.ip ?? 'IP no registrada'}
-                    {entry.overrideMetadata.userAgent ? ` · ${entry.overrideMetadata.userAgent.slice(0, 60)}` : ''}
-                  </dd>
-                </div>
               </dl>
             ) : null}
           </li>

@@ -434,18 +434,14 @@ export interface Dependency {
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-/** Metadata de no repudio de un avance excepcional (TemoFlow.md §2.2). */
+/** Metadata de no repudio de un avance excepcional (TemoFlow.md §2.2, SEGURIDAD.md §6). */
 export interface OverrideMetadata {
   reason: string;
   riskAccepted: string;
   authorizedBy: string;
-  authorizedByEmail: string;
   authorizedByRole: UserRole;
   pendingItems: { id: string; label: string; responsibleDepartment: Department }[];
   signature: string;
-  ip: string | null;
-  ipChain?: string | null;
-  userAgent: string | null;
   [key: string]: JsonValue | undefined;
 }
 
@@ -485,13 +481,4 @@ export interface SessionContext {
 /** ¿La sesión pertenece a esta área? Toda comprobación de área pasa por aquí. */
 export function belongsTo(session: SessionContext, department: Department): boolean {
   return session.departments.includes(department);
-}
-
-/** Datos de la peticion HTTP que acompanan a una firma de excepcion. */
-export interface RequestContext {
-  /** Salto de confianza más cercano al servidor, no el que declara el cliente. */
-  ip: string | null;
-  /** Cadena completa de `x-forwarded-for` cuando hay más de un salto. */
-  ipChain?: string | null;
-  userAgent: string | null;
 }

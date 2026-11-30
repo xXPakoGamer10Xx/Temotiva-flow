@@ -117,7 +117,6 @@ describe('avance excepcional', () => {
     const result = await advanceStage(store, session, { note: TEST_ADVANCE_NOTE,
       initiativeId: 'TEMO-500',
       override: overrideWith({}, acknowledged),
-      request: { ip: '10.20.0.14', userAgent: 'Mozilla/5.0 (pruebas)' },
       now: TEST_NOW,
     });
 
@@ -132,10 +131,12 @@ describe('avance excepcional', () => {
     expect(override?.overrideMetadata?.reason).toBe(REASON);
     expect(override?.overrideMetadata?.riskAccepted).toBe(RISK);
     expect(override?.overrideMetadata?.authorizedByRole).toBe('LEAD');
-    // No repudio: IP y dispositivo de la firma quedan registrados.
-    expect(override?.overrideMetadata?.ip).toBe('10.20.0.14');
-    expect(override?.overrideMetadata?.userAgent).toContain('Mozilla');
     expect(override?.overrideMetadata?.pendingItems.length).toBe(acknowledged.length);
+    // Minimización RGPD: no se almacenan IP, User-Agent ni correo personal en la caja negra.
+    expect(override?.overrideMetadata).not.toHaveProperty('ip');
+    expect(override?.overrideMetadata).not.toHaveProperty('ipChain');
+    expect(override?.overrideMetadata).not.toHaveProperty('userAgent');
+    expect(override?.overrideMetadata).not.toHaveProperty('authorizedByEmail');
 
     // La transición también se registra, además de la excepción.
     expect(log.some((entry) => entry.actionType === 'STAGE_TRANSITION')).toBe(true);

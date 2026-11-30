@@ -5,7 +5,6 @@ import type {
   Initiative,
   InitiativeLink,
   OverrideMetadata,
-  RequestContext,
   SessionContext,
   WorkflowStage,
 } from '@/domain/types';
@@ -399,7 +398,6 @@ export interface AdvanceStageInput {
   /** Qué se hizo o cerró en la fase (spec 005 §5.5). Obligatoria al avanzar. */
   note: string;
   override?: OverrideInput;
-  request?: RequestContext;
   now?: Date;
 }
 
@@ -409,7 +407,7 @@ export interface AdvanceStageInput {
  * Con la compuerta incompleta y sin override NO lanza error: devuelve
  * `GATE_BLOCKED` con los pendientes para que la interfaz despliegue el panel de
  * acciones. Con override, exige rol, motivo, riesgo y firma literal, y deja el
- * evento `EXCEPTION_OVERRIDE` en la caja negra con IP y User-Agent.
+ * evento `EXCEPTION_OVERRIDE` en la caja negra sin recoger IP, User-Agent ni correo.
  */
 export async function advanceStage(
   store: DataStore,
@@ -451,7 +449,7 @@ export async function advanceStage(
     // LEAD solo sobre su área, EXECUTIVE sobre todo; se comprueba contra la
     // sesión validada antes de tocar nada.
     assertCanOverride(session, initiative);
-    overrideMetadata = buildOverrideMetadata(session, gate, input.override, input.request);
+    overrideMetadata = buildOverrideMetadata(session, gate, input.override);
   }
 
   // Sin nota no hay avance, tampoco por override. Se valida tras la compuerta:
@@ -646,7 +644,6 @@ function buildOverrideMetadata(
   session: SessionContext,
   gate: GateEvaluation,
   override: OverrideInput,
-  request?: RequestContext,
 ): OverrideMetadata {
   // El rol se comprueba contra la sesión validada, nunca contra el formulario.
   if (session.role === 'MEMBER') {
@@ -674,11 +671,13 @@ function buildOverrideMetadata(
     throw invalid('Debes reconocer exactamente los requisitos que quedan incumplidos.');
   }
 
+  // Minimización RGPD (SEGURIDAD.md §5.2 y §6): el no repudio descansa en
+  // `user_id` de la sesión validada, motivo, riesgo y firma; nunca IP,
+  // User-Agent ni correo personal en la caja negra.
   return {
     reason,
     riskAccepted,
     authorizedBy: session.name,
-    authorizedByEmail: session.email,
     authorizedByRole: session.role,
     pendingItems: gate.pending.map((item) => ({
       id: item.id,
@@ -686,9 +685,6 @@ function buildOverrideMetadata(
       responsibleDepartment: item.responsibleDepartment,
     })),
     signature: OVERRIDE_SIGNATURE,
-    ip: request?.ip ?? null,
-    ipChain: request?.ipChain ?? null,
-    userAgent: request?.userAgent ?? null,
   };
 }
 

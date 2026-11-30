@@ -298,7 +298,9 @@ export function GateTab({
                   </span>{' '}
                   Aprobación de {DEPARTMENT_LABELS[signoff.department]}
                 </span>
-                {signoff.linkedDependencyId ? (
+                {signoff.department === card.ownerDepartment ? (
+                  <Badge tone="neutral">Pendiente en {DEPARTMENT_LABELS[signoff.department]}</Badge>
+                ) : signoff.linkedDependencyId ? (
                   <Badge tone="info">Ya solicitado</Badge>
                 ) : (
                   <Button
@@ -421,7 +423,7 @@ function OverrideDialog({
           </DialogTitle>
           <p className="mt-1 text-xs leading-relaxed text-fg-muted">
             {detail.stage.name} ➔ {detail.nextStage?.name}. Queda registrado de forma permanente e inmutable en la caja
-            negra, con tu identidad, tu IP y el dispositivo desde el que firmas.
+            negra, con tu identidad, el motivo y el riesgo asumido.
           </p>
         </DialogHeader>
 

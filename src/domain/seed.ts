@@ -922,7 +922,6 @@ export function buildSeedData(now: Date = new Date()): SeedData {
       riskAccepted:
         'Posible retrabajo de la pantalla de revocación si Ciberseguridad exige doble confirmación en el borrado.',
       authorizedBy: 'Víctor Pardo',
-      authorizedByEmail: 'victor.pardo@temotiva.com',
       authorizedByRole: 'EXECUTIVE',
       pendingItems: [
         {
@@ -932,8 +931,6 @@ export function buildSeedData(now: Date = new Date()): SeedData {
         },
       ],
       signature: 'CONFIRMAR EXCEPCION',
-      ip: '10.20.0.14',
-      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
     },
     createdAt: hoursAgo(41),
   });

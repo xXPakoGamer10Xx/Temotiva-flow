@@ -2,7 +2,6 @@
 
 import { z } from 'zod';
 import { DEPARTMENTS, HELP_TYPES_V1, LINK_KINDS, PRIORITY_LEVELS, PRIORITY_REASONS } from '@/domain/enums';
-import { getRequestContext } from '@/lib/session';
 import {
   MAX_INITIATIVE_DESCRIPTION,
   MIN_ARCHIVE_REASON,
@@ -162,8 +161,6 @@ export interface AdvanceActionResult {
  * pasivo (TemoFlow.md §1.3).
  */
 export async function advanceStageAction(input: unknown): Promise<ActionResult<AdvanceActionResult>> {
-  const request = await getRequestContext();
-
   return runAction({
     schema: advanceSchema,
     input,
@@ -172,7 +169,6 @@ export async function advanceStageAction(input: unknown): Promise<ActionResult<A
         initiativeId: data.initiativeId,
         note: data.note,
         override: data.override,
-        request,
       });
 
       if (result.status === 'GATE_BLOCKED') {

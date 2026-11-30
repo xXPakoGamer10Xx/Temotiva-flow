@@ -57,7 +57,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryTerm> = {
   override: {
     title: 'Avance excepcional ⚠️',
     short: 'Pasar de fase sin completar la compuerta, con firma y motivo. Queda marcado para siempre.',
-    long: `Es la salida de emergencia de la compuerta: solo un Responsable de área (en su área) o Dirección puede forzar el avance. Hay que indicar los requisitos pendientes, el motivo (mínimo ${MIN_OVERRIDE_REASON} caracteres), el riesgo que se asume (mínimo ${MIN_OVERRIDE_RISK}) y escribir CONFIRMAR EXCEPCION. Queda registrado con tu identidad, IP y navegador, y la tarjeta conserva una marca ⚠️ permanente.`,
+    long: `Es la salida de emergencia de la compuerta: solo un Responsable de área (en su área) o Dirección puede forzar el avance. Hay que indicar los requisitos pendientes, el motivo (mínimo ${MIN_OVERRIDE_REASON} caracteres), el riesgo que se asume (mínimo ${MIN_OVERRIDE_RISK}) y escribir CONFIRMAR EXCEPCION. Queda registrado en la caja negra con tu identidad, el motivo y el riesgo asumido, y la tarjeta conserva una marca ⚠️ permanente.`,
   },
   priority: {
     title: 'Prioridad y motivo',

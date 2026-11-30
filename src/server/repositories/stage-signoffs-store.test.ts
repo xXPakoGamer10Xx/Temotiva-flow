@@ -141,11 +141,28 @@ function fakePool(responses: { rows: Record<string, unknown>[]; rowCount?: numbe
 }
 
 describe('PostgresDataStore — spec 005', () => {
-  it('la guarda de la aprobación va en la misma sentencia y devuelve null si no ganó', async () => {
+  it('la guarda de la aprobación va en la misma sentencia, tipa cada parámetro para PG y devuelve null si no ganó', async () => {
     const { pool, calls } = fakePool([{ rows: [], rowCount: 0 }]);
     expect(await new PostgresDataStore(pool).upsertStageSignoff(signoff(), { expectedStageId: FEASIBILITY })).toBeNull();
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.sql).toMatch(/current_stage_id = \$11 AND NOT is_archived AND finalized_at IS NULL/);
+    const sql = calls[0]?.sql ?? '';
+    expect(sql).toMatch(/current_stage_id = \$11::int AND NOT is_archived AND finalized_at IS NULL/);
+    // En `INSERT ... SELECT`, PostgreSQL no deduce el tipo de parámetros sueltos desde la tabla destino.
+    for (const cast of [
+      '$1::varchar',
+      '$2::int',
+      '$3::department_enum',
+      '$4::boolean',
+      '$5::uuid',
+      '$6::timestamptz',
+      '$7::text',
+      '$8::boolean',
+      '$9::tshirt_size_enum',
+      '$10::timestamptz',
+      '$11::int',
+    ]) {
+      expect(sql).toContain(cast);
+    }
   });
 
   it('el avance hace rollback sin insertar nota si la iniciativa ya cambió', async () => {

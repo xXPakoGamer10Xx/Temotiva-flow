@@ -94,7 +94,7 @@ db/01-schema.sql          # DDL PostgreSQL con las extensiones V1 marcadas
 ## 5. Reglas de negocio invariantes (no violarlas)
 
 1. **Compuerta de salida:** `Avanzar Fase` exige las aprobaciones de área de la fase actual (`STAGE_SIGNOFF_MATRIX`), cada una con su requisito extra: nota o «Sin observaciones» (Legal, Ciber) y talla T-shirt (Tech en Viabilidad). Además exige una **nota de avance** (≥20), también por override y al arrastrar. Los items de `stage_checklists` son guía no bloqueante. Si falta → mostrar panel con los pendientes y acciones: `[Solicitar a Departamento Responsable]` (crea dependencia en un clic) y `[🚨 Solicitar Avance Excepcional]`. Nunca un error pasivo.
-2. **Override:** solo `LEAD` (su área) / `EXECUTIVE` (total). Formulario bloqueante: pendientes, motivo (≥30), riesgo (≥30) y el botón se habilita solo al escribir `CONFIRMAR EXCEPCION`. Servidor: validar rol, registrar `EXCEPTION_OVERRIDE` con IP/User-Agent en `override_metadata`, dejar marca permanente ⚠️ en la tarjeta.
+2. **Override:** solo `LEAD` (su área) / `EXECUTIVE` (total). Formulario bloqueante: pendientes, motivo (≥30), riesgo (≥30) y el botón se habilita solo al escribir `CONFIRMAR EXCEPCION`. Servidor: validar rol, registrar `EXCEPTION_OVERRIDE` en `override_metadata` (sin IP, `User-Agent` ni correo personal; Trazabilidad también descarta esos campos en filas históricas), dejar marca permanente ⚠️ en la tarjeta.
 3. **No-ping-pong:** abrir una dependencia NO cambia `owner_department`. Si `is_blocking == true` → `is_blocked = true` automático; al resolver la última bloqueante → `is_blocked = false`.
 4. **SLE neto:** el tiempo con `is_blocked == true` no cuenta contra el SLE.
 5. **WIP:** informativo (advertencia `⚠️ Saturado`); nunca bloquea mover una iniciativa.

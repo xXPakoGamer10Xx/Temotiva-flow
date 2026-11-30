@@ -567,15 +567,27 @@ export class PostgresDataStore implements DataStore {
 
   async upsertStageSignoff(value: StageSignoff, guard: { expectedStageId: number }): Promise<StageSignoff | null> {
     // Una sola sentencia: la guarda y la escritura no pueden separarse.
+    // `INSERT ... SELECT` no infiere tipos de columna para parámetros sueltos,
+    // así que cada `$n` lleva su tipo explícito en PostgreSQL.
     const res = await this.pool.query(
       `INSERT INTO initiative_stage_signoffs (
          initiative_id, stage_id, department, is_approved, approved_by, approved_at, note,
          no_observations, tshirt_size, updated_at
        )
-       SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
-       WHERE $2 = $11 AND EXISTS (
+       SELECT
+         $1::varchar,
+         $2::int,
+         $3::department_enum,
+         $4::boolean,
+         $5::uuid,
+         $6::timestamptz,
+         $7::text,
+         $8::boolean,
+         $9::tshirt_size_enum,
+         $10::timestamptz
+       WHERE $2::int = $11::int AND EXISTS (
          SELECT 1 FROM initiatives
-         WHERE id = $1 AND current_stage_id = $11 AND NOT is_archived AND finalized_at IS NULL
+         WHERE id = $1::varchar AND current_stage_id = $11::int AND NOT is_archived AND finalized_at IS NULL
        )
        ON CONFLICT (initiative_id, stage_id, department) DO UPDATE SET
          is_approved = EXCLUDED.is_approved,
@@ -1910,7 +1922,7 @@ export class PostgresDataStore implements DataStore {
       fieldName: r.field_name ?? null,
       oldValue: r.old_value ?? null,
       newValue: r.new_value ?? null,
-      overrideMetadata: r.override_metadata ?? undefined,
+      overrideMetadata: r.override_metadata ?? null,
       createdAt: toIso(r.created_at),
     }));
   }

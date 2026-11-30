@@ -223,7 +223,7 @@ CREATE TABLE activity_log (
     field_name VARCHAR(100),
     old_value JSONB,
     new_value JSONB,
-    override_metadata JSONB, -- { reason, riskAccepted, authorizedBy, pendingItems, ip, userAgent }
+    override_metadata JSONB, -- { reason, riskAccepted, authorizedBy, authorizedByRole, pendingItems, signature }
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -253,7 +253,7 @@ CREATE TRIGGER activity_log_no_update
 -- dependencia bloqueante, el desbloqueo al cerrarse la última y el registro de
 -- la excepción viven en los servicios de dominio (`src/server/services`), no en
 -- la base de datos: ahí son funciones puras con test unitario y con acceso al
--- contexto de sesión (quién firma, desde qué IP), que un trigger de PostgreSQL
+-- contexto de sesión (quién firma y con qué rol), que un trigger de PostgreSQL
 -- no tiene. La base de datos guarda las invariantes que sí puede garantizar por
 -- sí misma: las de arriba.
 -- ---------------------------------------------------------------------------

@@ -355,14 +355,44 @@ describe('calidad del registro', () => {
     expect((await store.initiativeById('TEMO-500'))?.estimatedDurationDays).toBeNull();
   });
 
-  it('la firma del avance excepcional guarda la IP de confianza, no la declarada', async () => {
+  it('el avance excepcional no guarda IP, User-Agent ni correo, y Trazabilidad los descarta en filas históricas', async () => {
     const { store } = makeTestStore([makeInitiative({ ownerDepartment: 'LEGAL' })]);
     const lead = makeSession('LEGAL', 'LEAD');
     const initiative = await store.initiativeById('TEMO-500');
     if (!initiative) throw new Error('iniciativa no encontrada');
     const gate = (await evaluateGate(store, initiative)).pending;
 
-    const result = await advanceStage(store, lead, { note: TEST_ADVANCE_NOTE,
+    // Simula un registro histórico inmutable previo a la retirada de IP/UA/correo.
+    await store.appendActivityLog({
+      initiativeId: 'TEMO-500',
+      userId: lead.userId,
+      actionType: 'EXCEPTION_OVERRIDE',
+      fromStageId: 1,
+      toStageId: 2,
+      fieldName: 'current_stage_id',
+      oldValue: { stageKey: 'IDEATION' },
+      newValue: { stageKey: 'FEASIBILITY' },
+      overrideMetadata: {
+        reason: 'Registro histórico anterior al cambio de política de privacidad.',
+        riskAccepted: 'Riesgo asumido en un avance previo a la eliminación de IP y User-Agent.',
+        authorizedBy: lead.name,
+        authorizedByRole: lead.role,
+        pendingItems: gate.map((item) => ({
+          id: item.id,
+          label: item.label,
+          responsibleDepartment: item.responsibleDepartment,
+        })),
+        signature: 'CONFIRMAR EXCEPCION',
+        authorizedByEmail: 'lead@temotiva.com',
+        ip: '10.20.0.14',
+        ipChain: '1.2.3.4 → 10.20.0.14',
+        userAgent: 'Mozilla/5.0 (pruebas)',
+      },
+      createdAt: TEST_NOW.toISOString(),
+    });
+
+    const result = await advanceStage(store, lead, {
+      note: TEST_ADVANCE_NOTE,
       initiativeId: 'TEMO-500',
       override: {
         reason: 'El expediente debe presentarse antes del cierre de mes ante la autoridad.',
@@ -370,14 +400,38 @@ describe('calidad del registro', () => {
         signature: 'CONFIRMAR EXCEPCION',
         acknowledgedPendingIds: gate.map((item) => item.id),
       },
-      request: { ip: '10.20.0.14', ipChain: '1.2.3.4 → 10.20.0.14', userAgent: 'pruebas' },
       now: TEST_NOW,
     });
 
     expect(result.status).toBe('ADVANCED');
     const log = await store.listActivityLog('TEMO-500');
-    const override = log.find((entry) => entry.actionType === 'EXCEPTION_OVERRIDE');
-    expect(override?.overrideMetadata?.ip).toBe('10.20.0.14');
-    expect(override?.overrideMetadata?.ipChain).toContain('1.2.3.4');
+    const freshOverride = log.filter((entry) => entry.actionType === 'EXCEPTION_OVERRIDE').at(-1);
+    expect(freshOverride?.overrideMetadata).toEqual({
+      reason: 'El expediente debe presentarse antes del cierre de mes ante la autoridad.',
+      riskAccepted: 'Asumimos posible retrabajo si el dictamen exige un alcance mayor.',
+      authorizedBy: lead.name,
+      authorizedByRole: lead.role,
+      pendingItems: gate.map((item) => ({
+        id: item.id,
+        label: item.label,
+        responsibleDepartment: item.responsibleDepartment,
+      })),
+      signature: 'CONFIRMAR EXCEPCION',
+    });
+
+    const { getInitiativeDetail } = await import('./views');
+    const detail = await getInitiativeDetail(store, 'TEMO-500', { now: TEST_NOW });
+    const auditOverrides = detail.audit.filter((entry) => entry.actionType === 'EXCEPTION_OVERRIDE');
+    expect(auditOverrides).toHaveLength(2);
+    for (const entry of auditOverrides) {
+      expect(entry.overrideMetadata).not.toBeNull();
+      expect(entry.overrideMetadata).not.toHaveProperty('ip');
+      expect(entry.overrideMetadata).not.toHaveProperty('ipChain');
+      expect(entry.overrideMetadata).not.toHaveProperty('userAgent');
+      expect(entry.overrideMetadata).not.toHaveProperty('authorizedByEmail');
+      expect(JSON.stringify(entry)).not.toContain('10.20.0.14');
+      expect(JSON.stringify(entry)).not.toContain('Mozilla/5.0');
+      expect(JSON.stringify(entry)).not.toContain('lead@temotiva.com');
+    }
   });
 });

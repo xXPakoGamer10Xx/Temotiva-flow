@@ -54,7 +54,7 @@ El MVP es un **prototipo funcional** de front-end completo con una **capa de dat
 | D10 | Despliegue | Local / demostrativo; diseño compatible con Vercel a futuro. |
 | D11 | Framework | Next.js 16.x estable (en lugar del 14 del documento original). |
 | D12 | Ciclo de vida | Archivado como soft-delete (`is_archived`); nada se borra del audit log. |
-| D13 | Firma override | Botón bloqueado hasta escribir `CONFIRMAR EXCEPCION` + validación de sesión en servidor con IP/User-Agent. |
+| D13 | Firma override | Botón bloqueado hasta escribir `CONFIRMAR EXCEPCION` + validación de sesión en servidor (sin IP, User-Agent ni correo en la caja negra). |
 | D14 | Acceso de desarrollo | `CredentialsProvider` limitado a `NODE_ENV=development` + `ALLOW_DEV_AUTH=true`, sujeto a la misma allowlist. Nunca se registra en producción. |
 | D15 | Persistencia de trabajo | El store en memoria vuelca un snapshot JSON en `.data/` (desactivable con `DATA_SNAPSHOT=false`) para que las demos sobrevivan a reinicios y al hot-reload. No es la base de datos del sistema. |
 | D16 | Unidad del SLE | V1 mide horas naturales **netas** (descontando la parada). El calendario laborable real queda para V2: "48 h laborables" se modela como 48 h de reloj neto. |
@@ -214,7 +214,7 @@ No se permiten saltos arbitrarios de etapa sin compuerta. Excepción acotada: un
 - Disponible solo para `LEAD` (su área) y `EXECUTIVE` (total).
 - Formulario bloqueante: requisitos incumplidos (multiselect), motivo (≥30 caracteres), riesgo asumido (≥30 caracteres) y **firma**:
   - Botón "Firmar y Forzar Avance" deshabilitado hasta escribir textualmente `CONFIRMAR EXCEPCION`.
-  - En servidor: validar rol vía `auth()`, extraer `user_id`, `email`, IP y User-Agent, e insertar `EXCEPTION_OVERRIDE` con `override_metadata`.
+  - En servidor: validar rol vía `auth()`, extraer `user_id`, nombre y rol de la sesión (sin IP, User-Agent ni correo), e insertar `EXCEPTION_OVERRIDE` con `override_metadata`.
 - La tarjeta queda con marca permanente:
 
   > ⚠️ AVANCE EXCEPCIONAL REGISTRADO — Fase, pendiente, autorizado por, motivo, riesgo, fecha/hora.

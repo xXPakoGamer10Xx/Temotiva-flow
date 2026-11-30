@@ -106,8 +106,7 @@ Regla práctica: **si cabe duda, trátalo como Confidencial**.
 
 - `activity_log` es **append-only e inmutable**: no existen UPDATE ni DELETE. El código no expone operaciones de reescritura o borrado.
 - Cada evento registra `user_id` de la sesión validada + timestamp + valores old/new (JSON) + metadata.
-- Eventos críticos (`EXCEPTION_OVERRIDE`) incluyen `reason`, `risk_accepted`, `authorized_by` y recogen `IP` y `User-Agent` del contexto HTTP en `override_metadata`.
-- La IP se toma del **salto de confianza más cercano al servidor** (`x-real-ip`, o el último elemento de `x-forwarded-for`), nunca del primero: ese lo rellena el cliente y permitiría firmar una excepción desde una dirección inventada. La cadena completa se guarda en `ip_chain` para el análisis forense. El valor solo es tan fiable como la configuración del proxy: si se despliega sin uno, debe documentarse.
+- Eventos críticos (`EXCEPTION_OVERRIDE`) incluyen `reason`, `risk_accepted`, `authorized_by`, `authorized_by_role`, `pending_items` y `signature`, ligados al `user_id` de la sesión criptográficamente validada. Por minimización RGPD (§5.2), **no se capturan, almacenan ni exponen direcciones IP, `ip_chain`, `User-Agent` ni correos personales** en `override_metadata` ni en la pestaña Trazabilidad; la proyección de lectura descarta además esos campos en filas históricas inmutables.
 - Los eventos de acceso (`ACCESS_*`) referencian a la persona por `user_id`, **nunca por su correo**: copiar el correo a un log inmutable dejaba fuera del alcance del derecho de supresión un dato que la anonimización sí borra de `users`.
 - El log se expone en la pestaña Trazabilidad en orden cronológico inverso; la UI solo lee.
 - Cualquier intento de mutar el log (incluso por mantenimiento) debe pasar por procedimiento de excepción aprobado por EXECUTIVE y quedar igualmente registrado.
@@ -154,7 +153,7 @@ Regla práctica: **si cabe duda, trátalo como Confidencial**.
 | **Detección** | Reportar cualquier sospecha (acceso no autorizado, filtración, brecha, comportamiento anómalo del log, fuga de secretos, hallazgo de dependencia vulnerable). |
 | **Reporte inmediato** | Notificar a **CTO/EXECUTIVE** y al **DPO** en el menor tiempo posible. No "arreglar en silencio". |
 | **Contención** | Revocar accesos/sesiones comprometidas, rotar secretos, aislar el entorno afectado. |
-| **Análisis (forense)** | Usar la caja negra (`activity_log`, `override_metadata` con IP/User-Agent) como fuente de la reconstrucción. |
+| **Análisis (forense)** | Usar la caja negra (`activity_log`, `override_metadata` con `user_id` de sesión, motivo y riesgo) como fuente de la reconstrucción. |
 | **Notificación legal** | Si existen datos personales/PHI: evaluar notificación a la autoridad de control en el plazo del RGPD (72 h) y comunicación a afectados. |
 | **Recuperación y mejora** | Acción correctiva + revisión post-incidente + actualización de esta política y de los tests. |
 
@@ -188,7 +187,7 @@ Severidad: SEV1 (exposición de datos personales/salud o de secretos), SEV2 (acc
 - [ ] `ALLOW_DEV_AUTH` sin definir o en `false` en cualquier entorno que no sea el portátil de desarrollo.
 - [ ] `auth()` en servidor; sin `getSession()` en Server Components; rutas auth `force-dynamic`.
 - [ ] Mutaciones críticas validadas por rol/departamento en el servidor.
-- [ ] Override registrado con `EXCEPTION_OVERRIDE`, IP/User-Agent, motivo y riesgo; botón bloqueado hasta `CONFIRMAR EXCEPCION`.
+- [ ] Override registrado con `EXCEPTION_OVERRIDE`, identidad validada en sesión (sin IP, User-Agent ni correo), motivo y riesgo; botón bloqueado hasta `CONFIRMAR EXCEPCION`.
 - [ ] Checklist 100% exigida para `Avanzar Fase` sin pasividad de UI.
 - [ ] `activity_log` append-only; sin operaciones de update/delete.
 - [ ] Sin secretos versionados; `.env*` en `.gitignore`.

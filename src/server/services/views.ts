@@ -1,4 +1,4 @@
-import type { Department, HelpStatus, HelpType, PriorityLevel, PriorityReason, StopReason, TshirtSize } from '@/domain/enums';
+import type { Department, HelpStatus, HelpType, PriorityLevel, PriorityReason, StopReason, TshirtSize, UserRole } from '@/domain/enums';
 import type {
   ActivityLogEntry,
   CustomCheck,
@@ -581,6 +581,14 @@ export interface DependencyView {
   resolvedAt: string | null;
 }
 
+export interface AuditOverrideView {
+  reason: string;
+  riskAccepted: string;
+  authorizedBy: string;
+  authorizedByRole: UserRole;
+  pendingItems: { id: string; label: string; responsibleDepartment: Department }[];
+}
+
 export interface AuditEntryView {
   id: string;
   actionType: ActivityLogEntry['actionType'];
@@ -589,7 +597,7 @@ export interface AuditEntryView {
   toStageName: string | null;
   createdAt: string;
   detail: string;
-  overrideMetadata: OverrideMetadata | null;
+  overrideMetadata: AuditOverrideView | null;
 }
 
 export interface AttachmentView {
@@ -850,7 +858,7 @@ export async function getInitiativeDetail(
         toStageName: entry.toStageId ? (stagesById.get(entry.toStageId)?.name ?? null) : null,
         createdAt: entry.createdAt,
         detail: describeEntry(entry),
-        overrideMetadata: entry.overrideMetadata,
+        overrideMetadata: sanitizeOverrideMetadata(entry.overrideMetadata),
       })),
     creator: personOf(usersById.get(initiative.createdBy)),
     departmentMembers: users
@@ -1031,6 +1039,26 @@ export async function getFinalizedView(
     }),
   );
   return rows.sort((a, b) => b.finalizedAt.localeCompare(a.finalizedAt));
+}
+
+/**
+ * Proyección mínima del avance excepcional para Trazabilidad y MCP: descarta
+ * explícitamente campos heredados (IP, cadena de proxies, User-Agent o correo)
+ * que pudieran existir en filas históricas inmutables de `activity_log`.
+ */
+function sanitizeOverrideMetadata(metadata: OverrideMetadata | null | undefined): AuditOverrideView | null {
+  if (!metadata) return null;
+  return {
+    reason: metadata.reason,
+    riskAccepted: metadata.riskAccepted,
+    authorizedBy: metadata.authorizedBy,
+    authorizedByRole: metadata.authorizedByRole,
+    pendingItems: metadata.pendingItems.map((item) => ({
+      id: item.id,
+      label: item.label,
+      responsibleDepartment: item.responsibleDepartment,
+    })),
+  };
 }
 
 function describeEntry(entry: ActivityLogEntry): string {

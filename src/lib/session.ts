@@ -1,8 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { RequestContext, SessionContext } from '@/domain/types';
+import type { SessionContext } from '@/domain/types';
 import { auth } from './auth';
 import { getDataStore } from '@/server/repositories';
 
@@ -37,29 +36,4 @@ export async function requireSession(): Promise<SessionContext> {
   const session = await getSessionContext();
   if (!session) redirect('/login');
   return session;
-}
-
-/**
- * Datos de la petición que acompañan a una firma de excepción
- * (SEGURIDAD.md §6: IP y User-Agent en `override_metadata`).
- */
-export async function getRequestContext(): Promise<RequestContext> {
-  const headerList = await headers();
-  const forwarded = headerList.get('x-forwarded-for');
-  const hops = (forwarded ?? '')
-    .split(',')
-    .map((hop) => hop.trim())
-    .filter(Boolean);
-
-  return {
-    // `x-forwarded-for` se rellena de izquierda a derecha y el cliente controla
-    // el primer valor: tomarlo permitiría firmar una excepción desde una IP
-    // inventada. Se usa el salto más cercano al servidor (el que añade nuestro
-    // proxy) y, si existe, `x-real-ip`, que el proxy fija por su cuenta.
-    ip: headerList.get('x-real-ip') ?? hops.at(-1) ?? null,
-    // La cadena completa se guarda para el análisis forense: deja ver si el
-    // cliente intentó inyectar saltos por delante.
-    ipChain: hops.length > 1 ? hops.join(' → ') : null,
-    userAgent: headerList.get('user-agent'),
-  };
 }
