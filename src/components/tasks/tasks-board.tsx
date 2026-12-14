@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus, Trash2, UserX } from 'lucide-react';
 import { DEPARTMENTS, TASK_STATUSES } from '@/domain/enums';
 import type { Department, TaskStatus } from '@/domain/enums';
 import { DEPARTMENT_LABELS, TASK_STATUS_LABELS } from '@/domain/labels';
@@ -27,6 +27,8 @@ import {
 import { Badge, Card, EmptyState, Input, Label, SectionLabel, Select, Textarea } from '@/components/ui/primitives';
 import { CharCounter } from '@/components/ui/char-counter';
 import { formatDate } from '@/lib/utils';
+import { isUnassignedOpenTask } from '@/domain/work-filters';
+import { FilterChip, FilterCount } from '@/components/shared/filter-chip';
 import { TaskReadStatus } from './task-read-status';
 import { TaskDetailDialog } from './task-detail-dialog';
 import { TaskNoteSignal } from './task-note-signal';
@@ -44,12 +46,16 @@ export function TasksBoard({
   myUserId,
 }: TasksPageView & { myUserId: string }) {
   const [onlyMine, setOnlyMine] = React.useState(false);
+  // Feedback (Juan · Tech): ver de un vistazo lo que nadie ha tomado.
+  const [onlyUnassigned, setOnlyUnassigned] = React.useState(false);
   const [area, setArea] = React.useState<'ALL' | Department>('ALL');
   const [creating, setCreating] = React.useState(false);
 
   const areasPresent = DEPARTMENTS.filter((department) => tasks.some((task) => task.department === department));
-  const visible = tasks.filter(
-    (task) => (!onlyMine || task.assigneeId === myUserId) && (area === 'ALL' || task.department === area),
+  const inArea = tasks.filter((task) => area === 'ALL' || task.department === area);
+  const unassignedCount = inArea.filter(isUnassignedOpenTask).length;
+  const visible = inArea.filter(
+    (task) => (!onlyMine || task.assigneeId === myUserId) && (!onlyUnassigned || isUnassignedOpenTask(task)),
   );
 
   return (
@@ -57,9 +63,28 @@ export function TasksBoard({
       <div className="flex flex-wrap items-center gap-2">
         <SectionLabel className="mr-auto">Tareas ({visible.length})</SectionLabel>
         <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-          <input type="checkbox" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={onlyMine}
+            onChange={(event) => {
+              setOnlyMine(event.target.checked);
+              if (event.target.checked) setOnlyUnassigned(false);
+            }}
+          />
           Solo las mías
         </label>
+        <FilterChip
+          active={onlyUnassigned}
+          title="Tareas abiertas que nadie lleva todavía"
+          onClick={() => {
+            setOnlyUnassigned(!onlyUnassigned);
+            if (!onlyUnassigned) setOnlyMine(false);
+          }}
+        >
+          <UserX className="size-3" aria-hidden />
+          Sin asignar
+          <FilterCount value={unassignedCount} />
+        </FilterChip>
         {areasPresent.length > 1 ? (
           <div className="w-full sm:w-48">
             <Select value={area} onChange={(event) => setArea(event.target.value as 'ALL' | Department)} aria-label="Filtrar por área">

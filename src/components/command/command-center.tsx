@@ -146,6 +146,14 @@ export function CommandCenter({
         run: () => go('/board?vista=bloqueadas'),
       },
       {
+        id: 'view-unassigned',
+        label: 'Tablero: sin asignar',
+        group: 'Ir a',
+        icon: <KanbanSquare className="size-3.5" />,
+        keywords: 'filtro libres nadie responsable tomar coger',
+        run: () => go('/board?sinasignar=1'),
+      },
+      {
         id: 'go-board',
         label: 'Tablero de flujo',
         hint: 'G B',

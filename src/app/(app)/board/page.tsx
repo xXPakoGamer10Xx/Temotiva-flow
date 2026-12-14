@@ -22,6 +22,7 @@ interface BoardSearchParams {
   q?: string;
   vista?: string;
   tab?: string;
+  sinasignar?: string;
 }
 
 /** Vista 1 — Tablero de flujo (Kanban de iniciativas). */
@@ -32,7 +33,8 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   const department = DEPARTMENTS.includes(params.dep as Department) ? (params.dep as Department) : undefined;
   const flow = params.estado === 'parada' || params.estado === 'riesgo' ? params.estado : undefined;
   const view = MY_WORK_VIEWS.includes(params.vista as MyWorkViewKey) ? (params.vista as MyWorkViewKey) : undefined;
-  const filter: BoardFilter = { department, flow, query: params.q, view };
+  const unassigned = params.sinasignar === '1';
+  const filter: BoardFilter = { department, flow, query: params.q, view, unassigned };
   const includeArchived = params.archivadas === '1';
 
   const store = getDataStore();
@@ -50,6 +52,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
     myBlocked: myWork.blocked.length,
     blocked: allCards.filter((card) => card.isBlocked).length,
     atRisk: allCards.filter((card) => card.sle.state !== 'ON_TIME').length,
+    unassigned: allCards.filter((card) => !card.isArchived && card.assignee === null).length,
     byDepartment: Object.fromEntries(
       DEPARTMENTS.map((value) => [
         value,
@@ -67,7 +70,14 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
 
   // Se conserva el filtro al abrir una ficha, para poder volver a lo mismo.
   const queryString = new URLSearchParams(
-    Object.entries({ vista: params.vista, dep: params.dep, estado: params.estado, q: params.q, archivadas: params.archivadas })
+    Object.entries({
+      vista: params.vista,
+      dep: params.dep,
+      estado: params.estado,
+      q: params.q,
+      archivadas: params.archivadas,
+      sinasignar: params.sinasignar,
+    })
       .filter((entry): entry is [string, string] => Boolean(entry[1]))
       .map(([key, value]) => [key, value]),
   ).toString();

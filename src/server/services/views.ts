@@ -379,6 +379,8 @@ export interface BoardFilter {
   flow?: 'parada' | 'riesgo';
   /** Texto libre contra el identificador, el título y la tarea en curso. */
   query?: string;
+  /** Feedback (Juan · Tech): solo las que no tiene nadie asignado, para tomarlas. */
+  unassigned?: boolean;
 }
 
 /** Quita acentos y mayúsculas para que el filtro de texto no sea quisquilloso. */
@@ -399,6 +401,8 @@ function matchesFilter(card: InitiativeCardView, filter: BoardFilter, relation: 
     );
     if (!isOwner && !isAsked) return false;
   }
+
+  if (filter.unassigned && card.assignee) return false;
 
   if (filter.flow === 'parada' && !card.isBlocked) return false;
   if (filter.flow === 'riesgo' && card.sle.state === 'ON_TIME') return false;
