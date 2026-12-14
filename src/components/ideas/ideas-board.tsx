@@ -225,14 +225,18 @@ function IdeaCard({ idea }: { idea: IdeaView }) {
                   </option>
                 ))}
               </Select>
-              {idea.canPromote ? (
-                <Button size="sm" onClick={() => setPromoting(true)}>
-                  <Rocket aria-hidden /> Promover a iniciativa
-                </Button>
-              ) : null}
             </div>
           ) : null}
+          {/* Ideación es de Producto y Psicología: solo sus LEAD o Dirección la envían. */}
+          {idea.canPromote ? (
+            <Button size="sm" className={idea.canManage ? undefined : 'ml-auto'} onClick={() => setPromoting(true)}>
+              <Rocket aria-hidden /> Enviar a Ideación (tablero)
+            </Button>
+          ) : null}
         </div>
+        {idea.status === 'APPROVED' && !idea.canPromote ? (
+          <p className="text-xs text-fg-subtle">Lista para que Producto, Psicología o Dirección la envíen a Ideación.</p>
+        ) : null}
         <ActionError message={support.error ?? status.error} />
 
         {showComments ? <CommentThread idea={idea} /> : null}
@@ -446,7 +450,7 @@ function ShelveDialog({ idea, onClose }: { idea: IdeaView; onClose: () => void }
 
 function PromoteDialog({ idea, onClose }: { idea: IdeaView; onClose: () => void }) {
   const router = useRouter();
-  const promote = useAction(promoteIdeaAction, { success: 'Idea promovida a iniciativa' });
+  const promote = useAction(promoteIdeaAction, { success: 'Idea enviada a Ideación' });
   const [priority, setPriority] = React.useState<PriorityLevel>('NORMAL');
   const [reason, setReason] = React.useState<PriorityReason>('ROADMAP');
 
@@ -463,7 +467,7 @@ function PromoteDialog({ idea, onClose }: { idea: IdeaView; onClose: () => void 
           }}
         >
           <DialogHeader>
-            <DialogTitle>Promover a iniciativa</DialogTitle>
+            <DialogTitle>Enviar a Ideación (tablero)</DialogTitle>
             <DialogDescription>
               Nace una iniciativa en Ideación con el título y la descripción de la idea. La idea queda enlazada a ella y deja
               de admitir comentarios.

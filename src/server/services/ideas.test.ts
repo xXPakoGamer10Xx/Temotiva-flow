@@ -16,9 +16,14 @@ function setup() {
   const productMember = makeUser({ departments: ['PRODUCT'], role: 'MEMBER' });
   const legalLead = makeUser({ departments: ['LEGAL'], role: 'LEAD' });
   const techMember = makeUser({ departments: ['TECH'], role: 'MEMBER' });
+  const techLead = makeUser({ departments: ['TECH'], role: 'LEAD' });
+  const psychLead = makeUser({ departments: ['PSYCHOLOGY'], role: 'LEAD' });
   const boss = makeUser({ departments: ['HR'], role: 'EXECUTIVE' });
-  const ctx = makeTestStore([makeInitiative()], [productLead, productMember, legalLead, techMember, boss]);
-  return { ...ctx, productLead, productMember, legalLead, techMember, boss };
+  const ctx = makeTestStore(
+    [makeInitiative()],
+    [productLead, productMember, legalLead, techMember, techLead, psychLead, boss],
+  );
+  return { ...ctx, productLead, productMember, legalLead, techMember, techLead, psychLead, boss };
 }
 
 type Setup = ReturnType<typeof setup>;
@@ -68,7 +73,7 @@ describe('ideas: proponer', () => {
 });
 
 describe('ideas: madurar', () => {
-  it('solo el LEAD del área proponente o Dirección cambian el estado', async () => {
+  it('un MEMBER o el LEAD de otra área (salvo Producto y Psicología) no cambian el estado', async () => {
     const s = setup();
     const idea = await propose(s);
     for (const user of [s.productMember, s.legalLead, s.techMember]) {
@@ -150,8 +155,66 @@ describe('ideas: comentar y apoyar', () => {
   });
 });
 
+describe('ideas: enviar a Ideación (solo Producto, Psicología y Dirección)', () => {
+  const PROMOTE = { priority: 'HIGH' as const, priorityReason: 'ROADMAP' as const, now: TEST_NOW };
+
+  it.each([
+    ['LEGAL', 'legalLead'],
+    ['TECH', 'techLead'],
+  ] as const)('un LEAD de %s madura su idea hasta Aprobada, pero no la envía a Ideación', async (department, who) => {
+    const s = setup();
+    const lead = s[who];
+    const idea = await createIdea(s.store, sessionOf(lead), { ...IDEA, proposingDepartment: department });
+    await changeIdeaStatus(s.store, sessionOf(lead), { ideaId: idea.id, status: 'EVALUATING' });
+    await changeIdeaStatus(s.store, sessionOf(lead), { ideaId: idea.id, status: 'APPROVED' });
+
+    await expect(promoteIdea(s.store, sessionOf(lead), { ideaId: idea.id, ...PROMOTE })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    expect(await s.store.ideaById(idea.id)).toMatchObject({ status: 'APPROVED', promotedInitiativeId: null });
+
+    const view = (await getIdeasView(s.store, sessionOf(lead))).ideas.find((item) => item.id === idea.id);
+    expect(view).toMatchObject({ canManage: true, canPromote: false });
+  });
+
+  it.each(['productLead', 'psychLead', 'boss'] as const)('%s sí envía a Ideación una idea aprobada de otra área', async (who) => {
+    const s = setup();
+    const idea = await createIdea(s.store, sessionOf(s.legalLead), { ...IDEA, proposingDepartment: 'LEGAL' });
+    await changeIdeaStatus(s.store, sessionOf(s.legalLead), { ideaId: idea.id, status: 'APPROVED' });
+
+    const view = (await getIdeasView(s.store, sessionOf(s[who]))).ideas.find((item) => item.id === idea.id);
+    expect(view?.canPromote).toBe(true);
+
+    const initiative = await promoteIdea(s.store, sessionOf(s[who]), { ideaId: idea.id, ...PROMOTE });
+    expect(initiative.currentStageId).toBe(STAGE_ID_BY_KEY.IDEATION);
+    expect(await s.store.ideaById(idea.id)).toMatchObject({ status: 'PROMOTED', promotedInitiativeId: initiative.id });
+  });
+
+  it('los LEAD de Producto y Psicología también maduran ideas de otras áreas; otros LEAD no', async () => {
+    const s = setup();
+    const idea = await createIdea(s.store, sessionOf(s.legalLead), { ...IDEA, proposingDepartment: 'LEGAL' });
+    expect((await changeIdeaStatus(s.store, sessionOf(s.psychLead), { ideaId: idea.id, status: 'EVALUATING' })).status).toBe(
+      'EVALUATING',
+    );
+    expect((await changeIdeaStatus(s.store, sessionOf(s.productLead), { ideaId: idea.id, status: 'APPROVED' })).status).toBe(
+      'APPROVED',
+    );
+    await expect(
+      changeIdeaStatus(s.store, sessionOf(s.techLead), { ideaId: idea.id, status: 'SHELVED' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('un MEMBER de Producto no envía a Ideación', async () => {
+    const s = setup();
+    const idea = await approved(s);
+    await expect(promoteIdea(s.store, sessionOf(s.productMember), { ideaId: idea.id, ...PROMOTE })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+});
+
 describe('ideas: promover a iniciativa', () => {
-  it('solo una idea aprobada, y solo el LEAD del área o Dirección', async () => {
+  it('solo una idea aprobada, y nunca un MEMBER ni el LEAD de otra área', async () => {
     const s = setup();
     const idea = await propose(s);
     const input = { ideaId: idea.id, priority: 'HIGH' as const, priorityReason: 'ROADMAP' as const, now: TEST_NOW };

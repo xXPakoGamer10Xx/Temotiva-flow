@@ -24,14 +24,16 @@ import type { DataStore } from '@/server/repositories/types';
 import { audit } from './audit';
 import { forbidden, invalid, invalidState, notFound } from './errors';
 import { createInitiative } from './initiatives';
-import { canManageIdea, canProposeIdea } from './rbac';
+import { canManageIdea, canPromoteIdea, canProposeIdea } from './rbac';
 
 /**
  * Ideas / Backlog de producto (feedback del buzón, Sete).
  *
  * Cualquiera propone ideas para sus áreas, las comenta y las apoya; el LEAD del
- * área proponente o Dirección las madura y, una vez aprobadas, las convierte en
- * una iniciativa en la primera fase del flujo, conservando el enlace en ambos
+ * área proponente, los LEAD de Producto y Psicología o Dirección las maduran.
+ * Enviarlas a Ideación (crear la iniciativa en la primera fase del flujo) es
+ * exclusivo de los LEAD de Producto y Psicología y de Dirección, dueños de esa
+ * fase, conservando el enlace en ambos
  * sentidos (la idea guarda su TEMO-XXX y la caja negra de la iniciativa guarda
  * la idea de origen). Nada se borra. La caja negra guarda ids, estados y
  * longitudes, nunca el texto de los comentarios.
@@ -125,9 +127,11 @@ export async function changeIdeaStatus(
   if (!IDEA_STATUSES.includes(input.status)) throw invalid('El estado indicado no existe.');
   const idea = await loadIdea(store, input.ideaId);
   if (!canManageIdea(session, idea)) {
-    throw forbidden('Solo el responsable del área que la propone o Dirección cambian el estado de una idea.');
+    throw forbidden(
+      'Solo el responsable del área que la propone, los responsables de Producto o Psicología o Dirección cambian el estado de una idea.',
+    );
   }
-  if (input.status === 'PROMOTED') throw invalid('Para llevarla al tablero, usa «Promover a iniciativa».');
+  if (input.status === 'PROMOTED') throw invalid('Para llevarla al tablero, usa «Enviar a Ideación (tablero)».');
   assertOpen(idea);
   if (!isAllowedIdeaTransition(idea.status, input.status)) {
     throw invalid(`La idea ya está «${IDEA_STATUS_LABELS[idea.status]}».`);
@@ -240,10 +244,11 @@ export async function promoteIdea(store: DataStore, session: SessionContext, inp
   if (!PRIORITY_LEVELS.includes(input.priority) || !PRIORITY_REASONS.includes(input.priorityReason)) {
     throw invalid('La prioridad y su motivo son obligatorios.');
   }
-  const idea = await loadIdea(store, input.ideaId);
-  if (!canManageIdea(session, idea)) {
-    throw forbidden('Solo el responsable del área que la propone o Dirección promueven una idea.');
+  // Ideación es de Producto y Psicología: el área que propuso la idea no basta.
+  if (!canPromoteIdea(session)) {
+    throw forbidden('Solo los responsables de Producto o Psicología y Dirección envían ideas a Ideación.');
   }
+  const idea = await loadIdea(store, input.ideaId);
   assertOpen(idea);
   if (!canBePromoted(idea)) throw invalid('Solo una idea «Aprobada para tablero» se puede promover a iniciativa.');
 
@@ -330,6 +335,7 @@ export interface IdeaView {
   supportedByMe: boolean;
   comments: IdeaCommentView[];
   canManage: boolean;
+  /** Enviar a Ideación: LEAD de Producto o Psicología, o Dirección, y solo si está aprobada. */
   canPromote: boolean;
   /** Comentar y apoyar: mientras no se haya convertido en iniciativa. */
   isOpen: boolean;
@@ -354,6 +360,7 @@ export async function getIdeasView(store: DataStore, session: SessionContext): P
   const views = ideas.map((idea): IdeaView => {
     const active = supports.filter((support) => support.ideaId === idea.id && support.isActive);
     const canManage = canManageIdea(session, idea);
+    const canPromote = canPromoteIdea(session) && canBePromoted(idea);
     return {
       id: idea.id,
       title: idea.title,
@@ -381,7 +388,7 @@ export async function getIdeasView(store: DataStore, session: SessionContext): P
           createdAt: comment.createdAt,
         })),
       canManage: canManage && idea.status !== 'PROMOTED',
-      canPromote: canManage && canBePromoted(idea),
+      canPromote,
       isOpen: idea.status !== 'PROMOTED',
     };
   });
