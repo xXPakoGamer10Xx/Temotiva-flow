@@ -11,6 +11,7 @@ import {
   Inbox,
   GitPullRequest,
   KanbanSquare,
+  Lightbulb,
   ListTodo,
   LogOut,
   FolderOpen,
@@ -48,6 +49,7 @@ export interface SidebarLink {
   icon:
     | 'mywork'
     | 'board'
+    | 'ideas'
     | 'finalized'
     | 'radar'
     | 'executive'
@@ -66,6 +68,7 @@ export interface SidebarLink {
 const ICONS = {
   mywork: Inbox,
   board: KanbanSquare,
+  ideas: Lightbulb,
   finalized: CircleCheckBig,
   radar: Radar,
   executive: TrendingUp,

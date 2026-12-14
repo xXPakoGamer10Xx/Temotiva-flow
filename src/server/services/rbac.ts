@@ -253,6 +253,22 @@ export function canManageFeedback(session: SessionContext): boolean {
   return session.role !== 'MEMBER';
 }
 
+/**
+ * Ideas / Backlog: proponer una idea en nombre de un área exige pertenecer a
+ * ella (Dirección, cualquiera). Comentar y apoyar está abierto a todos.
+ */
+export function canProposeIdea(session: SessionContext, department: Department): boolean {
+  return isExecutive(session) || belongsTo(session, department);
+}
+
+/**
+ * Madurar (cambiar el estado) y promover una idea a iniciativa: el LEAD del
+ * área proponente o Dirección.
+ */
+export function canManageIdea(session: SessionContext, idea: { proposingDepartment: Department }): boolean {
+  return isExecutive(session) || isLeadOf(session, idea.proposingDepartment);
+}
+
 /** Cada responsable (y Dirección) decide si recibe sus propias notificaciones. */
 export function canChooseOwnNotifications(session: SessionContext): boolean {
   return session.role !== 'MEMBER';

@@ -148,6 +148,9 @@ async function run(): Promise<void> {
     console.log('📦 Aplicando migraciones (db/14-dept-task-priority.sql)...');
     await client.query(readFileSync(join(process.cwd(), 'db', '14-dept-task-priority.sql'), 'utf8'));
 
+    console.log('📦 Aplicando migraciones (db/15-product-ideas.sql)...');
+    await client.query(readFileSync(join(process.cwd(), 'db', '15-product-ideas.sql'), 'utf8'));
+
     const seed = buildSeedData();
     const stageCount = Number((await client.query('SELECT COUNT(*)::int AS c FROM workflow_stages')).rows[0].c);
 
@@ -275,6 +278,35 @@ async function run(): Promise<void> {
           `INSERT INTO dept_task_note_revisions (id, note_id, version, kind, body, replaced_by, replaced_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
           [revision.id, revision.noteId, revision.version, revision.kind, revision.body, revision.replacedBy, revision.replacedAt],
+        );
+      }
+
+      // Ideas / Backlog de la demo (ficticias).
+      for (const idea of seed.productIdeas ?? []) {
+        await client.query(
+          `INSERT INTO product_ideas (
+            id, title, description, proposing_department, expected_impact, impact_notes, status, status_reason,
+            status_changed_by, status_changed_at, promoted_initiative_id, created_by, created_at, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (id) DO NOTHING`,
+          [
+            idea.id, idea.title, idea.description, idea.proposingDepartment, idea.expectedImpact, idea.impactNotes,
+            idea.status, idea.statusReason, idea.statusChangedBy, idea.statusChangedAt, idea.promotedInitiativeId,
+            idea.createdBy, idea.createdAt, idea.updatedAt,
+          ],
+        );
+      }
+      for (const comment of seed.productIdeaComments ?? []) {
+        await client.query(
+          `INSERT INTO product_idea_comments (id, idea_id, body, author_id, author_department, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+          [comment.id, comment.ideaId, comment.body, comment.authorId, comment.authorDepartment, comment.createdAt],
+        );
+      }
+      for (const support of seed.productIdeaSupports ?? []) {
+        await client.query(
+          `INSERT INTO product_idea_supports (idea_id, user_id, is_active, updated_at)
+           VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+          [support.ideaId, support.userId, support.isActive, support.updatedAt],
         );
       }
 

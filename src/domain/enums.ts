@@ -119,6 +119,12 @@ export const ACTION_TYPES = [
   'CUSTOM_CHECK_UPDATED',
   'CUSTOM_CHECK_REMOVED',
   'INITIATIVE_FINALIZED',
+  // Ideas / Backlog de producto (feedback del buzón).
+  'IDEA_CREATED',
+  'IDEA_STATUS_CHANGED',
+  'IDEA_COMMENTED',
+  'IDEA_SUPPORT_CHANGED',
+  'IDEA_PROMOTED',
 ] as const;
 export type ActionType = (typeof ACTION_TYPES)[number];
 
@@ -154,3 +160,16 @@ export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 export const LINK_KINDS = ['FIGMA', 'NOTION', 'REPO', 'OTHER'] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
+
+/**
+ * Maduración de una idea de producto antes de entrar en el tablero (feedback
+ * del buzón, Sete): nueva o en revisión, en valoración (viabilidad), aprobada
+ * para tablero, en el cajón (descartada o aparcada) y promovida a iniciativa.
+ * Idéntico al CHECK de `product_ideas.status`.
+ */
+export const IDEA_STATUSES = ['NEW', 'EVALUATING', 'APPROVED', 'SHELVED', 'PROMOTED'] as const;
+export type IdeaStatus = (typeof IDEA_STATUSES)[number];
+
+/** Impacto esperado de una idea. Idéntico al CHECK de `product_ideas.expected_impact`. */
+export const IDEA_IMPACTS = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export type IdeaImpact = (typeof IDEA_IMPACTS)[number];

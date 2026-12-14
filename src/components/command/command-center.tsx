@@ -15,6 +15,7 @@ import {
   Download,
   Inbox,
   KanbanSquare,
+  Lightbulb,
   FolderOpen,
   Handshake,
   MessageSquarePlus,
@@ -168,6 +169,15 @@ export function CommandCenter({
         group: 'Ir a',
         icon: <KanbanSquare className="size-3.5" />,
         run: () => go('/board'),
+      },
+      {
+        id: 'go-ideas',
+        label: 'Ideas / Backlog',
+        hint: 'G E',
+        group: 'Ir a',
+        icon: <Lightbulb className="size-3.5" />,
+        keywords: 'propuestas producto backlog votos apoyos cajon promover',
+        run: () => go('/ideas'),
       },
       {
         id: 'go-finalized',
@@ -409,7 +419,7 @@ export function CommandCenter({
       const key = event.key.toLowerCase();
 
       if (Date.now() - pendingGo < 1200) {
-        const destination = { m: '/mi-trabajo', b: '/board', i: '/finalizadas', r: '/radar', d: '/executive', n: '/notifications', a: '/team', h: '/ayuda', f: '/feedback', o: '/documentos', t: '/tareas', p: '/dependencias', s: '/tech' }[key];
+        const destination = { m: '/mi-trabajo', b: '/board', e: '/ideas', i: '/finalizadas', r: '/radar', d: '/executive', n: '/notifications', a: '/team', h: '/ayuda', f: '/feedback', o: '/documentos', t: '/tareas', p: '/dependencias', s: '/tech' }[key];
         pendingGo = 0;
         if (destination && (destination !== '/team' || canManagePeople) && (destination !== '/tech' || canSeeTechSprint)) {
           event.preventDefault();

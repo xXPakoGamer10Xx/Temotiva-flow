@@ -56,6 +56,8 @@ export async function AppShell({
     ...(canSeeTechSprint(session) ? [{ href: '/tech', label: 'Sprint Tech', icon: 'sprint' as const, shortcut: 'G S' }] : []),
     { href: '/dependencias', label: 'Dependencias', icon: 'dependencies' },
     { href: '/board', label: 'Tablero', icon: 'board', shortcut: 'G B' },
+    // Feedback (Sete): las propuestas maduran aquí antes de entrar en el tablero.
+    { href: '/ideas', label: 'Ideas / Backlog', icon: 'ideas', shortcut: 'G E' },
     { href: '/finalizadas', label: 'Finalizadas', icon: 'finalized', shortcut: 'G I' },
     { href: '/radar', label: 'Radar de esperas', icon: 'radar', shortcut: 'G R' },
     { href: '/executive', label: 'Dirección', icon: 'executive', shortcut: 'G D' },

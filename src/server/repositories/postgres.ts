@@ -36,7 +36,9 @@ import type { PushSubscriptionRecord, SleRiskNotice } from '@/domain/push';
 import type { DeptTaskReadCycle, TaskReadSource } from '@/domain/task-read';
 import type { DeptTaskNote, DeptTaskNoteRevision } from '@/domain/task-note';
 import type { TaskNoteKind } from '@/domain/enums';
-import type { DataStore, DeptTaskPatch, SprintPatch } from './types';
+import type { DataStore, DeptTaskPatch, IdeaTransitionPatch, SprintPatch } from './types';
+import type { IdeaStatus } from '@/domain/enums';
+import type { ProductIdea, ProductIdeaComment, ProductIdeaSupport } from '@/domain/idea';
 
 const POOL_KEY = Symbol.for('temotiva-flow.pgpool');
 type GlobalWithPool = typeof globalThis & { [POOL_KEY]?: Pool };
@@ -1706,6 +1708,149 @@ export class PostgresDataStore implements DataStore {
       [notice.initiativeId, notice.stageId, notice.notifiedAt],
     );
     return res.rows.length > 0;
+  }
+
+  // --- Ideas / Backlog de producto (db/15-product-ideas.sql) -------------------
+
+  private static readonly IDEA_COLUMNS = `id, title, description, proposing_department, expected_impact, impact_notes,
+              status, status_reason, status_changed_by, status_changed_at, promoted_initiative_id,
+              created_by, created_at, updated_at`;
+
+  async listIdeas(): Promise<ProductIdea[]> {
+    const res = await this.pool.query(
+      `SELECT ${PostgresDataStore.IDEA_COLUMNS} FROM product_ideas ORDER BY created_at DESC`,
+    );
+    return res.rows.map((r) => this.mapIdea(r));
+  }
+
+  async ideaById(id: string): Promise<ProductIdea | null> {
+    const res = await this.pool.query(`SELECT ${PostgresDataStore.IDEA_COLUMNS} FROM product_ideas WHERE id = $1`, [id]);
+    return res.rows.length === 0 ? null : this.mapIdea(res.rows[0]);
+  }
+
+  async insertIdea(idea: ProductIdea): Promise<ProductIdea> {
+    await this.pool.query(
+      `INSERT INTO product_ideas (
+        id, title, description, proposing_department, expected_impact, impact_notes, status, status_reason,
+        status_changed_by, status_changed_at, promoted_initiative_id, created_by, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4::department_enum, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [
+        idea.id,
+        idea.title,
+        idea.description,
+        idea.proposingDepartment,
+        idea.expectedImpact,
+        idea.impactNotes,
+        idea.status,
+        idea.statusReason,
+        idea.statusChangedBy,
+        idea.statusChangedAt,
+        idea.promotedInitiativeId,
+        idea.createdBy,
+        idea.createdAt,
+        idea.updatedAt,
+      ],
+    );
+    return idea;
+  }
+
+  async transitionIdea(id: string, from: IdeaStatus, patch: IdeaTransitionPatch): Promise<ProductIdea | null> {
+    // Condicional en una sola sentencia: dos personas que promueven a la vez no
+    // pueden reservar la misma idea (la segunda recibe `null`).
+    const linking = patch.promotedInitiativeId !== undefined;
+    const res = await this.pool.query(
+      `UPDATE product_ideas SET
+         status = $3,
+         status_reason = $4,
+         status_changed_by = $5,
+         status_changed_at = $6,
+         updated_at = $7,
+         promoted_initiative_id = CASE WHEN $8::boolean THEN $9 ELSE promoted_initiative_id END
+       WHERE id = $1 AND status = $2 AND (NOT $8::boolean OR promoted_initiative_id IS NULL)
+       RETURNING ${PostgresDataStore.IDEA_COLUMNS}`,
+      [
+        id,
+        from,
+        patch.status,
+        patch.statusReason,
+        patch.statusChangedBy,
+        patch.statusChangedAt,
+        patch.updatedAt,
+        linking,
+        patch.promotedInitiativeId ?? null,
+      ],
+    );
+    if (res.rows.length > 0) return this.mapIdea(res.rows[0]);
+    if (!(await this.ideaById(id))) throw new Error(`Idea no encontrada: ${id}`);
+    return null;
+  }
+
+  async listIdeaComments(ideaId?: string): Promise<ProductIdeaComment[]> {
+    const res = await this.pool.query(
+      `SELECT id, idea_id, body, author_id, author_department, created_at
+       FROM product_idea_comments WHERE ($1::uuid IS NULL OR idea_id = $1::uuid) ORDER BY created_at, id`,
+      [ideaId ?? null],
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      ideaId: String(r.idea_id),
+      body: String(r.body),
+      authorId: String(r.author_id),
+      authorDepartment: r.author_department ? (String(r.author_department) as ProductIdeaComment['authorDepartment']) : null,
+      createdAt: toIso(r.created_at),
+    }));
+  }
+
+  async insertIdeaComment(comment: ProductIdeaComment): Promise<ProductIdeaComment> {
+    await this.pool.query(
+      `INSERT INTO product_idea_comments (id, idea_id, body, author_id, author_department, created_at)
+       VALUES ($1, $2, $3, $4, $5::department_enum, $6)`,
+      [comment.id, comment.ideaId, comment.body, comment.authorId, comment.authorDepartment, comment.createdAt],
+    );
+    return comment;
+  }
+
+  async listIdeaSupports(ideaId?: string): Promise<ProductIdeaSupport[]> {
+    const res = await this.pool.query(
+      `SELECT idea_id, user_id, is_active, updated_at
+       FROM product_idea_supports WHERE ($1::uuid IS NULL OR idea_id = $1::uuid)`,
+      [ideaId ?? null],
+    );
+    return res.rows.map((r) => ({
+      ideaId: String(r.idea_id),
+      userId: String(r.user_id),
+      isActive: Boolean(r.is_active),
+      updatedAt: toIso(r.updated_at),
+    }));
+  }
+
+  async setIdeaSupport(support: ProductIdeaSupport): Promise<ProductIdeaSupport> {
+    await this.pool.query(
+      `INSERT INTO product_idea_supports (idea_id, user_id, is_active, updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (idea_id, user_id) DO UPDATE SET is_active = EXCLUDED.is_active, updated_at = EXCLUDED.updated_at`,
+      [support.ideaId, support.userId, support.isActive, support.updatedAt],
+    );
+    return support;
+  }
+
+  private mapIdea(r: Record<string, unknown>): ProductIdea {
+    return {
+      id: String(r.id),
+      title: String(r.title),
+      description: String(r.description),
+      proposingDepartment: String(r.proposing_department) as ProductIdea['proposingDepartment'],
+      expectedImpact: String(r.expected_impact) as ProductIdea['expectedImpact'],
+      impactNotes: String(r.impact_notes ?? ''),
+      status: String(r.status) as ProductIdea['status'],
+      statusReason: r.status_reason != null ? String(r.status_reason) : null,
+      statusChangedBy: r.status_changed_by ? String(r.status_changed_by) : null,
+      statusChangedAt: toNullableIso(r.status_changed_at),
+      promotedInitiativeId: r.promoted_initiative_id ? String(r.promoted_initiative_id) : null,
+      createdBy: String(r.created_by),
+      createdAt: toIso(r.created_at),
+      updatedAt: toIso(r.updated_at),
+    };
   }
 
   async listFeedback(): Promise<FeedbackItem[]> {
