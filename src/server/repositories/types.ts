@@ -32,7 +32,15 @@ import type { DeptTaskNote, DeptTaskNoteRevision } from '@/domain/task-note';
 export type DeptTaskPatch = Partial<
   Pick<
     DeptTask,
-    'status' | 'assigneeId' | 'isArchived' | 'updatedAt' | 'dueDate' | 'estimatedHours' | 'sprintId' | 'pullRequest'
+    | 'status'
+    | 'priority'
+    | 'assigneeId'
+    | 'isArchived'
+    | 'updatedAt'
+    | 'dueDate'
+    | 'estimatedHours'
+    | 'sprintId'
+    | 'pullRequest'
   >
 >;
 

@@ -11,6 +11,7 @@ function task(overrides: Partial<DeptTask> = {}): DeptTask {
   return {
     id: 't-1',
     title: 'Revisar política',
+    priority: 'NORMAL',
     description: '',
     department: 'TECH',
     status: 'DOING',

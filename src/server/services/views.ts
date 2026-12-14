@@ -1,4 +1,5 @@
 import type { Department, HelpStatus, HelpType, PriorityLevel, PriorityReason, StopReason, TshirtSize, UserRole } from '@/domain/enums';
+import { isUrgentPriority } from '@/domain/work-filters';
 import type {
   ActivityLogEntry,
   CustomCheck,
@@ -381,6 +382,8 @@ export interface BoardFilter {
   query?: string;
   /** Feedback (Juan · Tech): solo las que no tiene nadie asignado, para tomarlas. */
   unassigned?: boolean;
+  /** Feedback (Anda · Legal): solo Alta y Crítica. */
+  urgent?: boolean;
 }
 
 /** Quita acentos y mayúsculas para que el filtro de texto no sea quisquilloso. */
@@ -403,6 +406,7 @@ function matchesFilter(card: InitiativeCardView, filter: BoardFilter, relation: 
   }
 
   if (filter.unassigned && card.assignee) return false;
+  if (filter.urgent && !isUrgentPriority(card.priority)) return false;
 
   if (filter.flow === 'parada' && !card.isBlocked) return false;
   if (filter.flow === 'riesgo' && card.sle.state === 'ON_TIME') return false;

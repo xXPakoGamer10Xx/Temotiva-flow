@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { Route } from 'next';
-import { Archive, Hourglass, Search, UserRound, UserX, X } from 'lucide-react';
+import { Archive, Flame, Hourglass, Search, UserRound, UserX, X } from 'lucide-react';
 import type { Department } from '@/domain/enums';
 import { DEPARTMENTS } from '@/domain/enums';
 import { DEPARTMENT_LABELS, DEPARTMENT_SHORT } from '@/domain/labels';
@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 /**
  * Filtros rápidos del tablero.
  *
- * Viven en la URL (`?dep=&estado=&q=&sinasignar=`), así que un tablero filtrado se puede
+ * Viven en la URL (`?dep=&estado=&q=&sinasignar=&prioritarias=`), así que un tablero filtrado se puede
  * pegar en un chat y quien lo abra ve exactamente lo mismo. El filtrado ocurre
  * en el servidor; aquí solo se recoge la intención.
  */
@@ -30,6 +30,7 @@ export function BoardFilters({
     blocked: number;
     atRisk: number;
     unassigned: number;
+    urgent: number;
     byDepartment: Record<Department, number>;
   };
 }) {
@@ -42,6 +43,7 @@ export function BoardFilters({
   const view = searchParams.get('vista');
   const archived = searchParams.get('archivadas') === '1';
   const unassigned = searchParams.get('sinasignar') === '1';
+  const urgent = searchParams.get('prioritarias') === '1';
   const [query, setQuery] = React.useState(searchParams.get('q') ?? '');
 
   useUiEvent(UI_EVENTS.focusFilter, () => inputRef.current?.focus());
@@ -69,7 +71,7 @@ export function BoardFilters({
     return () => window.clearTimeout(timer);
   }, [apply, query, searchParams]);
 
-  const hasFilters = Boolean(view || department || flow || query || archived || unassigned);
+  const hasFilters = Boolean(view || department || flow || query || archived || unassigned || urgent);
 
   return (
     <div className="scrollbar-slim flex items-center gap-1.5 overflow-x-auto border-t border-border px-4 py-2 sm:px-6 xl:flex-wrap xl:overflow-visible [&>*]:shrink-0">
@@ -164,6 +166,17 @@ export function BoardFilters({
         Sin asignar
         <Count value={counts.unassigned} />
       </FilterChip>
+      {/* Feedback (Anda · Legal): las de prioridad Alta o Crítica, al instante. */}
+      <FilterChip
+        active={urgent}
+        tone="danger"
+        title="Solo prioridad Alta o Crítica"
+        onClick={() => apply({ prioritarias: urgent ? null : '1' })}
+      >
+        <Flame className="size-3" />
+        Prioritarias
+        <Count value={counts.urgent} />
+      </FilterChip>
 
       <span className="mx-1 hidden h-4 w-px bg-border sm:block" />
 
@@ -194,7 +207,7 @@ export function BoardFilters({
           type="button"
           onClick={() => {
             setQuery('');
-            apply({ vista: null, dep: null, estado: null, q: null, archivadas: null, sinasignar: null });
+            apply({ vista: null, dep: null, estado: null, q: null, archivadas: null, sinasignar: null, prioritarias: null });
           }}
           className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
         >

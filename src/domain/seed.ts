@@ -1373,6 +1373,7 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
 } {
   const task = (overrides: Partial<DeptTask> & Pick<DeptTask, 'id' | 'title' | 'department' | 'status' | 'createdBy'>): DeptTask => ({
     description: '',
+    priority: 'NORMAL',
     assigneeId: null,
     initiativeId: null,
     dueDate: null,
@@ -1407,6 +1408,7 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
       description: SEED_LONG_DESCRIPTION,
       department: 'PRODUCT',
       status: 'DOING',
+      priority: 'HIGH',
       assigneeId: SEED_USER_IDS.nuria,
       createdBy: SEED_USER_IDS.clara,
     }),
@@ -1424,6 +1426,7 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
       title: 'Actualizar el glosario de términos clínicos',
       department: 'PRODUCT',
       status: 'TODO',
+      priority: 'CRITICAL',
       createdBy: SEED_USER_IDS.clara,
       createdAt: hoursAgo(30),
       updatedAt: hoursAgo(30),

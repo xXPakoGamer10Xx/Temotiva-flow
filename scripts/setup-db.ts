@@ -145,6 +145,9 @@ async function run(): Promise<void> {
     console.log('📦 Aplicando migraciones (db/13-dept-task-notes.sql)...');
     await client.query(readFileSync(join(process.cwd(), 'db', '13-dept-task-notes.sql'), 'utf8'));
 
+    console.log('📦 Aplicando migraciones (db/14-dept-task-priority.sql)...');
+    await client.query(readFileSync(join(process.cwd(), 'db', '14-dept-task-priority.sql'), 'utf8'));
+
     const seed = buildSeedData();
     const stageCount = Number((await client.query('SELECT COUNT(*)::int AS c FROM workflow_stages')).rows[0].c);
 
@@ -246,12 +249,12 @@ async function run(): Promise<void> {
         await client.query(
           `INSERT INTO dept_tasks (
             id, title, description, department, status, assignee_id, initiative_id, due_date, created_by, created_at, updated_at,
-            is_archived, code, estimated_hours, sprint_id
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (id) DO NOTHING`,
+            is_archived, code, estimated_hours, sprint_id, priority
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (id) DO NOTHING`,
           [
             task.id, task.title, task.description, task.department, task.status, task.assigneeId, task.initiativeId,
             task.dueDate, task.createdBy, task.createdAt, task.updatedAt, task.isArchived, task.code, task.estimatedHours,
-            task.sprintId,
+            task.sprintId, task.priority,
           ],
         );
       }

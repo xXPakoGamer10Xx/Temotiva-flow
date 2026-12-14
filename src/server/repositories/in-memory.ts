@@ -115,6 +115,8 @@ export class InMemoryDataStore implements DataStore {
         clone({
           ...task,
           code: task.code ?? null,
+          // Snapshots anteriores a la prioridad de tareas (feedback): Normal.
+          priority: task.priority ?? 'NORMAL',
           estimatedHours: task.estimatedHours ?? null,
           sprintId: task.sprintId ?? null,
           pullRequest: task.pullRequest ?? null,

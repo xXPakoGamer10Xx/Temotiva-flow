@@ -24,4 +24,33 @@ describe('filtros rápidos del tablero', () => {
     // El WIP sigue describiendo la fase entera, no lo filtrado.
     expect(columns.reduce((total, column) => total + column.wipCount, 0)).toBe(3);
   });
+
+  it('Prioritarias deja solo Alta y Crítica (Anda · Legal)', async () => {
+    const { store } = makeTestStore([
+      makeInitiative({ id: 'TEMO-611', priority: 'CRITICAL' }),
+      makeInitiative({ id: 'TEMO-612', priority: 'HIGH' }),
+      makeInitiative({ id: 'TEMO-613', priority: 'NORMAL' }),
+      makeInitiative({ id: 'TEMO-614', priority: 'LOW' }),
+    ]);
+
+    const columns = await getBoardView(store, { now: TEST_NOW, filter: { urgent: true } });
+
+    expect(visibleIds(columns)).toEqual(['TEMO-611', 'TEMO-612']);
+  });
+
+  it('los filtros rápidos se combinan entre sí', async () => {
+    const someone = makeUser({ departments: ['LEGAL'], role: 'MEMBER' });
+    const { store } = makeTestStore(
+      [
+        makeInitiative({ id: 'TEMO-621', priority: 'CRITICAL', currentAssigneeId: someone.id }),
+        makeInitiative({ id: 'TEMO-622', priority: 'CRITICAL' }),
+        makeInitiative({ id: 'TEMO-623', priority: 'NORMAL' }),
+      ],
+      [someone],
+    );
+
+    const columns = await getBoardView(store, { now: TEST_NOW, filter: { urgent: true, unassigned: true } });
+
+    expect(visibleIds(columns)).toEqual(['TEMO-622']);
+  });
 });

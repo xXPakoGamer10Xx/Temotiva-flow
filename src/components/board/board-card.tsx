@@ -14,6 +14,8 @@ import {
   StopBanner,
 } from '@/components/shared/signals';
 import { cn } from '@/lib/utils';
+import { UrgentPriorityBadge, priorityHighlightClass } from '@/components/shared/priority-highlight';
+import { isUrgentPriority } from '@/domain/work-filters';
 
 /**
  * Tarjeta del tablero (TemoFlow.md §3.1). Abre la ficha lateral añadiendo
@@ -48,6 +50,8 @@ export function BoardCard({
         // tarjetas se encogían al llenarse la columna y recortaban el título.
         'card-hover group relative block shrink-0 overflow-hidden rounded-lg border border-border bg-surface shadow-[var(--shadow-card)]',
         card.isBlocked && 'border-[color-mix(in_oklch,var(--danger)_35%,var(--border))]',
+        // Feedback (Anda · Legal): Alta y Crítica se distinguen de un vistazo.
+        !card.isArchived && priorityHighlightClass(card.priority),
         card.isArchived && 'opacity-60',
       )}
     >
@@ -56,7 +60,11 @@ export function BoardCard({
       <div className="space-y-2 p-2.5">
         <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
           <span className="shrink-0 font-mono text-xs text-fg-subtle">{card.id}</span>
-          <PriorityBadge priority={card.priority} reason={card.priorityReason} />
+          {isUrgentPriority(card.priority) ? (
+            <UrgentPriorityBadge priority={card.priority} reason={card.priorityReason} />
+          ) : (
+            <PriorityBadge priority={card.priority} reason={card.priorityReason} />
+          )}
         </div>
 
         <h3 className="text-sm font-medium leading-snug text-fg [overflow-wrap:anywhere] transition-colors group-hover:text-accent-text">

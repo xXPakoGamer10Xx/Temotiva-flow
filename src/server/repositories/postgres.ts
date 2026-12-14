@@ -1044,7 +1044,7 @@ export class PostgresDataStore implements DataStore {
     return updated;
   }
 
-  private static readonly DEPT_TASK_COLUMNS = `id, title, description, department, status, assignee_id, initiative_id,
+  private static readonly DEPT_TASK_COLUMNS = `id, title, description, department, status, priority, assignee_id, initiative_id,
               to_char(due_date, 'YYYY-MM-DD') AS due_date, created_by, created_at, updated_at, is_archived,
               code, estimated_hours, sprint_id, pr_repo, pr_number, pr_url, pr_title, pr_state, pr_updated_at`;
 
@@ -1069,8 +1069,8 @@ export class PostgresDataStore implements DataStore {
     await this.pool.query(
       `INSERT INTO dept_tasks (
         id, title, description, department, status, assignee_id, initiative_id, due_date, created_by, created_at, updated_at,
-        code, estimated_hours, sprint_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        code, estimated_hours, sprint_id, priority
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::priority_level_enum)`,
       [
         task.id,
         task.title,
@@ -1086,6 +1086,7 @@ export class PostgresDataStore implements DataStore {
         task.code,
         task.estimatedHours,
         task.sprintId,
+        task.priority,
       ],
     );
     return task;
@@ -1109,7 +1110,8 @@ export class PostgresDataStore implements DataStore {
          pr_url = CASE WHEN $13::boolean THEN $16 ELSE pr_url END,
          pr_title = CASE WHEN $13::boolean THEN $17 ELSE pr_title END,
          pr_state = CASE WHEN $13::boolean THEN $18 ELSE pr_state END,
-         pr_updated_at = CASE WHEN $13::boolean THEN $19::timestamptz ELSE pr_updated_at END
+         pr_updated_at = CASE WHEN $13::boolean THEN $19::timestamptz ELSE pr_updated_at END,
+         priority = COALESCE($20::priority_level_enum, priority)
        WHERE id = $1`,
       [
         id,
@@ -1131,6 +1133,7 @@ export class PostgresDataStore implements DataStore {
         pr?.title ?? null,
         pr?.state ?? null,
         pr?.updatedAt ?? null,
+        patch.priority ?? null,
       ],
     );
     const updated = await this.deptTaskById(id);
@@ -2119,6 +2122,7 @@ export class PostgresDataStore implements DataStore {
       description: String(r.description ?? ''),
       department: String(r.department) as DeptTask['department'],
       status: String(r.status) as DeptTask['status'],
+      priority: (r.priority ? String(r.priority) : 'NORMAL') as DeptTask['priority'],
       assigneeId: r.assignee_id ? String(r.assignee_id) : null,
       initiativeId: r.initiative_id ? String(r.initiative_id) : null,
       dueDate: r.due_date ? String(r.due_date) : null,

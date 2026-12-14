@@ -154,6 +154,14 @@ export function CommandCenter({
         run: () => go('/board?sinasignar=1'),
       },
       {
+        id: 'view-urgent',
+        label: 'Tablero: prioritarias',
+        group: 'Ir a',
+        icon: <KanbanSquare className="size-3.5" />,
+        keywords: 'filtro urgentes critica alta prioridad',
+        run: () => go('/board?prioritarias=1'),
+      },
+      {
         id: 'go-board',
         label: 'Tablero de flujo',
         hint: 'G B',

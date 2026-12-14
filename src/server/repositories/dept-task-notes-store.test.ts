@@ -122,6 +122,7 @@ describe('InMemoryDataStore — notas de tarea', () => {
     const task: DeptTask = {
       id: 't-long',
       title: 'Tarea larga',
+      priority: 'NORMAL',
       description: long,
       department: 'TECH',
       status: 'TODO',

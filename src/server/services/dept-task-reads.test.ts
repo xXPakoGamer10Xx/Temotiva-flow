@@ -189,6 +189,7 @@ describe('tareas anteriores a esta versión (RF-09, CA-10)', () => {
     return s.store.insertDeptTask({
       id: '99999999-9999-4999-8999-999999999999',
       title: 'Tarea antigua',
+      priority: 'NORMAL',
       description: '',
       department: 'CYBER',
       status: 'TODO',

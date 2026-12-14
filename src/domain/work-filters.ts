@@ -1,4 +1,4 @@
-import type { TaskStatus } from './enums';
+import type { PriorityLevel, TaskStatus } from './enums';
 
 /**
  * Filtros rápidos compartidos por las vistas de trabajo (feedback del buzón).
@@ -12,4 +12,14 @@ import type { TaskStatus } from './enums';
  */
 export function isUnassignedOpenTask(task: { assigneeId: string | null; status: TaskStatus }): boolean {
   return task.assigneeId === null && task.status !== 'DONE';
+}
+
+/**
+ * Prioridades que se destacan y que deja el filtro «Prioritarias» (Anda · Legal):
+ * Crítica y Alta. Normal y Baja se pintan como siempre.
+ */
+export const URGENT_PRIORITIES = ['CRITICAL', 'HIGH'] as const satisfies readonly PriorityLevel[];
+
+export function isUrgentPriority(priority: PriorityLevel): boolean {
+  return (URGENT_PRIORITIES as readonly PriorityLevel[]).includes(priority);
 }

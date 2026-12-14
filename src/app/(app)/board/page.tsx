@@ -1,5 +1,6 @@
 import type { Department } from '@/domain/enums';
 import { DEPARTMENTS } from '@/domain/enums';
+import { isUrgentPriority } from '@/domain/work-filters';
 import { requireSession } from '@/lib/session';
 import { getDataStore } from '@/server/repositories';
 import { MY_WORK_VIEWS, getBoardView, getMyWork, type BoardFilter, type MyWorkViewKey } from '@/server/services/views';
@@ -23,6 +24,7 @@ interface BoardSearchParams {
   vista?: string;
   tab?: string;
   sinasignar?: string;
+  prioritarias?: string;
 }
 
 /** Vista 1 — Tablero de flujo (Kanban de iniciativas). */
@@ -34,7 +36,8 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
   const flow = params.estado === 'parada' || params.estado === 'riesgo' ? params.estado : undefined;
   const view = MY_WORK_VIEWS.includes(params.vista as MyWorkViewKey) ? (params.vista as MyWorkViewKey) : undefined;
   const unassigned = params.sinasignar === '1';
-  const filter: BoardFilter = { department, flow, query: params.q, view, unassigned };
+  const urgent = params.prioritarias === '1';
+  const filter: BoardFilter = { department, flow, query: params.q, view, unassigned, urgent };
   const includeArchived = params.archivadas === '1';
 
   const store = getDataStore();
@@ -53,6 +56,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
     blocked: allCards.filter((card) => card.isBlocked).length,
     atRisk: allCards.filter((card) => card.sle.state !== 'ON_TIME').length,
     unassigned: allCards.filter((card) => !card.isArchived && card.assignee === null).length,
+    urgent: allCards.filter((card) => !card.isArchived && isUrgentPriority(card.priority)).length,
     byDepartment: Object.fromEntries(
       DEPARTMENTS.map((value) => [
         value,
@@ -77,6 +81,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
       q: params.q,
       archivadas: params.archivadas,
       sinasignar: params.sinasignar,
+      prioritarias: params.prioritarias,
     })
       .filter((entry): entry is [string, string] => Boolean(entry[1]))
       .map(([key, value]) => [key, value]),

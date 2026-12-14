@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEPARTMENTS, TASK_STATUSES } from '@/domain/enums';
+import { DEPARTMENTS, PRIORITY_LEVELS, TASK_STATUSES } from '@/domain/enums';
 import type { SessionContext } from '@/domain/types';
 import { DEPARTMENT_LABELS, USER_ROLE_LABELS } from '@/domain/labels';
 import { MAX_TASK_DESCRIPTION, MAX_TASK_TITLE, MIN_TASK_TITLE } from '@/domain/rules';
@@ -141,6 +141,7 @@ export const MCP_TOOLS: McpTool[] = [
         .max(MAX_TASK_DESCRIPTION, `La descripción admite hasta ${MAX_TASK_DESCRIPTION} caracteres.`)
         .optional(),
       department: z.enum(DEPARTMENTS).optional().describe('Área de la tarea; por defecto, la primera de esta persona'),
+      priority: z.enum(PRIORITY_LEVELS).optional().describe('Prioridad: LOW, NORMAL (por defecto), HIGH o CRITICAL'),
       assigneeId: z.string().min(1).nullish().describe('Id de la persona (de `tareas`); debe ser del área'),
       initiativeId: z.string().regex(/^TEMO-\d+$/, 'Usa el formato TEMO-123.').nullish(),
       dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD.').nullish(),
@@ -149,7 +150,14 @@ export const MCP_TOOLS: McpTool[] = [
     }),
     run: async ({ store, session, args }) => {
       const task = await createDeptTask(store, session, args);
-      return { id: task.id, code: task.code, title: task.title, department: task.department, assigneeId: task.assigneeId };
+      return {
+        id: task.id,
+        code: task.code,
+        title: task.title,
+        department: task.department,
+        priority: task.priority,
+        assigneeId: task.assigneeId,
+      };
     },
   }),
   tool({
@@ -251,17 +259,26 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: 'planificar_tarea',
     description:
-      'Planifica una tarea de Tech: horas estimadas (0 a 80, de media en media hora), fecha límite y sprint. Pasa null para quitar un valor; lo que no envíes no cambia. Solo el responsable del área o Dirección.',
+      'Planifica una tarea: prioridad, horas estimadas (0 a 80, de media en media hora), fecha límite y sprint. Pasa null para quitar un valor; lo que no envíes no cambia. Solo el responsable del área o Dirección.',
     writes: true,
     schema: z.object({
       taskId: z.string().min(1).describe('Id de la tarea (de `tareas` o `sprint_tech`)'),
       estimatedHours: z.number().min(0).max(80).nullable().optional(),
       dueDate: dateKey.nullable().optional(),
       sprintId: z.string().min(1).nullable().optional().describe('Id del sprint, o null para devolverla al backlog'),
+      priority: z.enum(PRIORITY_LEVELS).optional().describe('Prioridad: LOW, NORMAL, HIGH o CRITICAL'),
     }),
     run: async ({ store, session, args }) => {
       const task = await planDeptTask(store, session, args);
-      return { id: task.id, code: task.code, title: task.title, estimatedHours: task.estimatedHours, dueDate: task.dueDate, sprintId: task.sprintId };
+      return {
+        id: task.id,
+        code: task.code,
+        title: task.title,
+        priority: task.priority,
+        estimatedHours: task.estimatedHours,
+        dueDate: task.dueDate,
+        sprintId: task.sprintId,
+      };
     },
   }),
   tool({
