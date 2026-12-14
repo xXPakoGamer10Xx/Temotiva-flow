@@ -19,6 +19,7 @@ import { DependenciesTab } from './dependencies-tab';
 import { AuditTab } from './audit-tab';
 import { HistoryTab } from './history-tab';
 import { BlockControl } from './block-control';
+import { ReturnStageControl } from './return-stage-control';
 
 export interface InitiativeCapabilities {
   canOverride: boolean;
@@ -31,6 +32,8 @@ export interface InitiativeCapabilities {
   canChangePriority: boolean;
   /** Spec 005: añadir y marcar casillas adicionales de la fase actual. */
   canManageCustomChecks: boolean;
+  /** Devolver a una fase previa: solo Dirección. */
+  canReturn: boolean;
   /** Área propietaria, para explicar en la interfaz por qué algo está vedado. */
   ownerLabel: string;
 }
@@ -102,14 +105,23 @@ export function InitiativeSheet({
               </span>
             </div>
             {card.isFinalized ? null : (
-              <BlockControl
-                initiativeId={card.id}
-                isBlocked={card.isBlocked}
-                stopReason={card.stopReason}
-                disabled={card.isArchived}
-                canBlock={capabilities.canBlock}
-                ownerLabel={capabilities.ownerLabel}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                {capabilities.canReturn && !card.isArchived ? (
+                  <ReturnStageControl
+                    initiativeId={card.id}
+                    currentStageName={detail.stage.name}
+                    targets={detail.returnTargets}
+                  />
+                ) : null}
+                <BlockControl
+                  initiativeId={card.id}
+                  isBlocked={card.isBlocked}
+                  stopReason={card.stopReason}
+                  disabled={card.isArchived}
+                  canBlock={capabilities.canBlock}
+                  ownerLabel={capabilities.ownerLabel}
+                />
+              </div>
             )}
           </div>
         </SheetHeader>

@@ -31,6 +31,21 @@ export function nextApplicableStage(
   );
 }
 
+/**
+ * Fases a las que se puede devolver una iniciativa que está en `from`: activas,
+ * estrictamente anteriores y no marcadas "No aplica", de la más cercana a la
+ * más lejana. Vacío en la primera fase.
+ */
+export function previousApplicableStages(
+  stages: WorkflowStage[],
+  from: WorkflowStage,
+  skippedStageIds: number[],
+): WorkflowStage[] {
+  return stages
+    .filter((stage) => stage.orderIndex < from.orderIndex && stage.isActive && !skippedStageIds.includes(stage.id))
+    .sort((a, b) => b.orderIndex - a.orderIndex);
+}
+
 /** Fases que se saltarían al avanzar desde `from` hasta `to`. */
 export function stagesSkippedBetween(stages: WorkflowStage[], from: WorkflowStage, to: WorkflowStage): WorkflowStage[] {
   return stages

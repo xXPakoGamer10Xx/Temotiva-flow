@@ -117,6 +117,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
   INITIATIVE_CREATED: 'Iniciativa creada',
   STAGE_TRANSITION: 'Cambio de fase',
+  STAGE_RETURNED: 'Devuelta a una fase previa',
   STAGE_SKIPPED: 'Fase marcada como No aplica',
   STAGE_RESTORED: 'Fase incluida de nuevo en la ruta',
   EXCEPTION_OVERRIDE: 'Avance excepcional',

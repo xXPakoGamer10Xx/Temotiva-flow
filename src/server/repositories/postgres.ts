@@ -696,6 +696,57 @@ export class PostgresDataStore implements DataStore {
     return this.initiativeById(input.initiativeId);
   }
 
+  async returnInitiativeToStage(input: {
+    initiativeId: string;
+    expectedStageId: number;
+    patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
+    resetSignoffStageIds: number[];
+    resetAt: string;
+  }): Promise<Initiative | null> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const sets: string[] = [];
+      const values: unknown[] = [];
+      let idx = 1;
+      for (const [key, col] of Object.entries(INITIATIVE_COLUMNS)) {
+        if (key in input.patch) {
+          sets.push(`${col} = $${idx++}`);
+          values.push((input.patch as Record<string, unknown>)[key]);
+        }
+      }
+      if (sets.length === 0) throw new Error('returnInitiativeToStage sin cambios');
+      values.push(input.initiativeId, input.expectedStageId);
+      // Misma guarda que el avance: si otra petición ya movió o cerró la iniciativa, no toca nada.
+      const updated = await client.query(
+        `UPDATE initiatives SET ${sets.join(', ')}
+         WHERE id = $${idx} AND current_stage_id = $${idx + 1} AND NOT is_archived AND finalized_at IS NULL`,
+        values,
+      );
+      if ((updated.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      if (input.resetSignoffStageIds.length > 0) {
+        // Las aprobaciones anuladas cumplen los CHECK: sin aprobar, sin firma, sin nota ni talla.
+        await client.query(
+          `UPDATE initiative_stage_signoffs
+             SET is_approved = FALSE, approved_by = NULL, approved_at = NULL, note = NULL,
+                 no_observations = FALSE, tshirt_size = NULL, updated_at = $3
+           WHERE initiative_id = $1 AND stage_id = ANY($2::int[])`,
+          [input.initiativeId, input.resetSignoffStageIds, input.resetAt],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return this.initiativeById(input.initiativeId);
+  }
+
   async listCustomChecks(initiativeId: string): Promise<CustomCheck[]> {
     const res = await this.pool.query(
       `SELECT ${CUSTOM_CHECK_COLUMNS} FROM initiative_custom_checks WHERE initiative_id = $1 ORDER BY created_at ASC`,

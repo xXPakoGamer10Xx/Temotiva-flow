@@ -124,6 +124,20 @@ export interface DataStore {
     patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
     note: StageNote;
   }): Promise<Initiative | null>;
+  /**
+   * Devolución a una fase previa (solo Dirección), atómica: aplica el patch a la
+   * iniciativa y anula las aprobaciones vivas de `resetSignoffStageIds` (vuelven
+   * a exigirse al avanzar de nuevo), solo si sigue en `expectedStageId` y
+   * abierta. Devuelve `null` si otra petición se adelantó (nada se escribe).
+   * El historial de las aprobaciones anuladas vive en la caja negra.
+   */
+  returnInitiativeToStage(input: {
+    initiativeId: string;
+    expectedStageId: number;
+    patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
+    resetSignoffStageIds: number[];
+    resetAt: string;
+  }): Promise<Initiative | null>;
   /** Incluye las retiradas: quien pinta decide si las muestra. */
   listCustomChecks(initiativeId: string): Promise<CustomCheck[]>;
   customCheckById(id: string): Promise<CustomCheck | null>;

@@ -414,6 +414,34 @@ export class InMemoryDataStore implements DataStore {
     return clone(updated);
   }
 
+  async returnInitiativeToStage(input: {
+    initiativeId: string;
+    expectedStageId: number;
+    patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
+    resetSignoffStageIds: number[];
+    resetAt: string;
+  }): Promise<Initiative | null> {
+    const current = this.initiatives.get(input.initiativeId);
+    if (!current || !isOpenInStage(current, input.expectedStageId)) return null;
+    const updated: Initiative = { ...current, ...clone(input.patch) };
+    this.initiatives.set(current.id, updated);
+    for (const [key, signoff] of this.stageSignoffs) {
+      if (signoff.initiativeId !== current.id || !input.resetSignoffStageIds.includes(signoff.stageId)) continue;
+      this.stageSignoffs.set(key, {
+        ...signoff,
+        isApproved: false,
+        approvedBy: null,
+        approvedAt: null,
+        note: null,
+        noObservations: false,
+        tshirtSize: null,
+        updatedAt: input.resetAt,
+      });
+    }
+    this.touched();
+    return clone(updated);
+  }
+
   async listCustomChecks(initiativeId: string): Promise<CustomCheck[]> {
     return [...this.customChecks.values()]
       .filter((check) => check.initiativeId === initiativeId)

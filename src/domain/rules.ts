@@ -122,3 +122,10 @@ export const MAX_IDEA_IMPACT_NOTES = 1000;
 export const MAX_IDEA_STATUS_REASON = 500;
 export const MIN_IDEA_COMMENT = 2;
 export const MAX_IDEA_COMMENT = 2000;
+
+/**
+ * Devolver una iniciativa a una fase previa (solo Dirección): el motivo pesa
+ * como una nota de avance, porque anula aprobaciones y reabre trabajo.
+ */
+export const MIN_RETURN_REASON = 20;
+export const MAX_RETURN_REASON = 1000;

@@ -254,6 +254,14 @@ export function canManageFeedback(session: SessionContext): boolean {
 }
 
 /**
+ * Devolver una iniciativa a una fase previa: solo Dirección. Ningún LEAD ni
+ * MEMBER, ni siquiera del área propietaria, la mueve hacia atrás.
+ */
+export function canReturnInitiative(session: SessionContext): boolean {
+  return isExecutive(session);
+}
+
+/**
  * Ideas / Backlog: proponer una idea en nombre de un área exige pertenecer a
  * ella (Dirección, cualquiera). Comentar y apoyar está abierto a todos.
  */

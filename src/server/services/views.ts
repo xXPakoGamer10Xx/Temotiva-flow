@@ -18,7 +18,7 @@ import type { DataStore } from '@/server/repositories/types';
 import { evaluateGate, type GatePendingItem } from './gate';
 import { computeSle, type SleReading } from './sle';
 import { notFound } from './errors';
-import { nextApplicableStage } from './stage-route';
+import { nextApplicableStage, previousApplicableStages } from './stage-route';
 import { canAdvanceInitiative } from './rbac';
 import { DEPARTMENT_SHORT, HELP_TYPE_LABELS } from '@/domain/labels';
 import { isSignoffSatisfied, signoffId, signoffsFor, type SignoffRequirementKind } from '@/domain/signoffs';
@@ -668,7 +668,8 @@ export interface StageHistoryView {
   key: string;
   stageId: number;
   stageName: string;
-  kind: 'ADVANCED' | 'FINALIZED';
+  /** RETURNED: Dirección la devolvió desde esta fase a `toStageName` (la nota es el motivo). */
+  kind: 'ADVANCED' | 'FINALIZED' | 'RETURNED';
   toStageName: string | null;
   closedAt: string;
   closedBy: PersonView | null;
@@ -681,12 +682,16 @@ export interface StageHistoryView {
   signoffs: SignoffView[];
   customChecks: CustomCheckView[];
   tshirtSize: TshirtSize | null;
+  /** Solo en RETURNED: aprobaciones que se anularon y hubo que repetir. */
+  resetApprovals: { stageName: string; department: Department }[];
 }
 
 export interface InitiativeDetailView {
   card: InitiativeCardView;
   stage: WorkflowStage;
   nextStage: WorkflowStage | null;
+  /** Fases previas a las que Dirección puede devolverla (la más cercana primero). */
+  returnTargets: { id: number; name: string }[];
   /** Ruta completa: cada fase con su estado respecto a esta iniciativa. */
   route: RouteStepView[];
   attachments: AttachmentView[];
@@ -813,6 +818,10 @@ export async function getInitiativeDetail(
     card,
     stage,
     nextStage,
+    returnTargets:
+      initiative.finalizedAt || initiative.isArchived
+        ? []
+        : previousApplicableStages(stages, stage, initiative.skippedStageIds).map((item) => ({ id: item.id, name: item.name })),
     route,
     signoffs: currentSignoffs,
     customChecks: customCheckRows
@@ -952,12 +961,42 @@ function buildHistory(
   const notesById = new Map(notes.map((note) => [note.id, note]));
 
   return log
-    .filter((entry) => entry.actionType === 'STAGE_TRANSITION' || entry.actionType === 'INITIATIVE_FINALIZED')
+    .filter(
+      (entry) =>
+        entry.actionType === 'STAGE_TRANSITION' ||
+        entry.actionType === 'INITIATIVE_FINALIZED' ||
+        entry.actionType === 'STAGE_RETURNED',
+    )
     .filter((entry) => entry.fromStageId !== null)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((entry) => {
+    .map((entry): StageHistoryView => {
       const value = objectValue(entry);
       const stage = stagesById.get(entry.fromStageId as number) ?? fallbackStage(entry.fromStageId as number);
+      if (entry.actionType === 'STAGE_RETURNED') {
+        const reset = Array.isArray(value.resetSignoffs) ? (value.resetSignoffs as unknown[]) : [];
+        return {
+          key: entry.id,
+          stageId: stage.id,
+          stageName: stage.name,
+          kind: 'RETURNED',
+          toStageName: entry.toStageId ? (stagesById.get(entry.toStageId)?.name ?? null) : null,
+          closedAt: entry.createdAt,
+          closedBy: personOf(usersById.get(entry.userId)),
+          isOverride: false,
+          note: typeof value.reason === 'string' ? value.reason : null,
+          isLegacy: false,
+          netDurationMs: typeof value.netDurationMs === 'number' ? value.netDurationMs : null,
+          skippedStageNames: [],
+          signoffs: [],
+          customChecks: [],
+          tshirtSize: null,
+          resetApprovals: reset
+            .filter((item): item is { stageKey: string; department: Department } =>
+              typeof item === 'object' && item !== null && 'department' in item && 'stageKey' in item,
+            )
+            .map((item) => ({ stageName: stagesByKey.get(item.stageKey)?.name ?? item.stageKey, department: item.department })),
+        };
+      }
       const noteId = typeof value.noteId === 'string' ? value.noteId : null;
       const note =
         (noteId ? notesById.get(noteId) : undefined) ??
@@ -985,6 +1024,7 @@ function buildHistory(
           .filter((check) => check.stageId === stage.id && !check.isRemoved)
           .map((check) => customCheckViewOf(check, usersById)),
         tshirtSize: signoffs.find((signoff) => signoff.tshirtSize !== null)?.tshirtSize ?? null,
+        resetApprovals: [],
       };
     });
 }

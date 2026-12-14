@@ -65,6 +65,8 @@ export const ACTION_TYPES = [
   'STAGE_TRANSITION',
   'STAGE_SKIPPED',
   'STAGE_RESTORED',
+  /** Dirección devuelve la iniciativa a una fase previa (con motivo). */
+  'STAGE_RETURNED',
   'EXCEPTION_OVERRIDE',
   'DEPENDENCY_CREATED',
   'DEPENDENCY_RESOLVED',
