@@ -1,3 +1,4 @@
+import { TSHIRT_SIZES } from '@/domain/enums';
 import type { Department, HelpStatus, HelpType, PriorityLevel, PriorityReason, StopReason, TshirtSize, UserRole } from '@/domain/enums';
 import { isUrgentPriority } from '@/domain/work-filters';
 import type {
@@ -645,6 +646,8 @@ export interface SignoffView {
   onBehalf: boolean;
   approvedAt: string | null;
   note: string | null;
+  /** En cierres previos a una devolución: la aprobación tuvo nota (sin copiar texto al log). */
+  hadNote?: boolean;
   noObservations: boolean;
   tshirtSize: TshirtSize | null;
   /** Solicitud de ayuda abierta a esa área, si la hay (evita pedirla dos veces). */
@@ -917,6 +920,75 @@ function signoffViewsFor(
   });
 }
 
+function signoffViewsFromSnapshot(
+  stage: WorkflowStage,
+  resetItems: unknown[],
+  usersById: Map<string, User>,
+): SignoffView[] {
+  const byDepartment = new Map<Department, Record<string, unknown>>();
+  for (const raw of resetItems) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    if (item.stageKey === stage.key && typeof item.department === 'string') {
+      byDepartment.set(item.department as Department, item);
+    }
+  }
+
+  return signoffsFor(stage.key).map(({ department, requirement }) => {
+    const item = byDepartment.get(department);
+    const id = signoffId(stage.key, department);
+    if (!item) {
+      return {
+        id,
+        stageId: stage.id,
+        department,
+        requirement,
+        isApproved: false,
+        isSatisfied: false,
+        approvedBy: null,
+        onBehalf: false,
+        approvedAt: null,
+        note: null,
+        noObservations: false,
+        tshirtSize: null,
+        linkedDependencyId: null,
+      };
+    }
+
+    const approvedById = typeof item.approvedBy === 'string' ? item.approvedBy : null;
+    const approver = approvedById ? usersById.get(approvedById) : undefined;
+    const tshirtSize =
+      typeof item.tshirtSize === 'string' && TSHIRT_SIZES.includes(item.tshirtSize as TshirtSize)
+        ? (item.tshirtSize as TshirtSize)
+        : null;
+    const noObservations = item.noObservations === true;
+    const hasNote = item.hasNote === true;
+    const isSatisfied =
+      requirement === 'NOTE_OR_NO_OBSERVATIONS'
+        ? noObservations || hasNote
+        : requirement === 'TSHIRT'
+          ? tshirtSize !== null
+          : true;
+
+    return {
+      id,
+      stageId: stage.id,
+      department,
+      requirement,
+      isApproved: true,
+      isSatisfied,
+      approvedBy: personOf(approver),
+      onBehalf: Boolean(approver && !approver.departments.includes(department)),
+      approvedAt: typeof item.approvedAt === 'string' ? item.approvedAt : null,
+      note: null,
+      hadNote: hasNote,
+      noObservations,
+      tshirtSize,
+      linkedDependencyId: null,
+    };
+  });
+}
+
 function customCheckViewOf(check: CustomCheck, usersById: Map<string, User>): CustomCheckView {
   return {
     id: check.id,
@@ -960,7 +1032,7 @@ function buildHistory(
   const stagesByKey = new Map([...stagesById.values()].map((stage) => [stage.key as string, stage]));
   const notesById = new Map(notes.map((note) => [note.id, note]));
 
-  return log
+  const events = log
     .filter(
       (entry) =>
         entry.actionType === 'STAGE_TRANSITION' ||
@@ -968,8 +1040,9 @@ function buildHistory(
         entry.actionType === 'STAGE_RETURNED',
     )
     .filter((entry) => entry.fromStageId !== null)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((entry): StageHistoryView => {
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  return events.map((entry, index): StageHistoryView => {
       const value = objectValue(entry);
       const stage = stagesById.get(entry.fromStageId as number) ?? fallbackStage(entry.fromStageId as number);
       if (entry.actionType === 'STAGE_RETURNED') {
@@ -1003,7 +1076,20 @@ function buildHistory(
         // Respaldo por si el evento no guardó el id: misma fase de origen y mismo instante.
         notes.find((candidate) => candidate.fromStageId === stage.id && candidate.createdAt === entry.createdAt);
       const skippedKeys = Array.isArray(value.skippedStageKeys) ? (value.skippedStageKeys as unknown[]) : [];
-      const signoffs = signoffViewsFor(stage, signoffRows, usersById, []);
+      const laterReturn = events.find((later, j) => {
+        if (j <= index || later.actionType !== 'STAGE_RETURNED') return false;
+        const reopened = objectValue(later).reopenedStageKeys;
+        return Array.isArray(reopened) && reopened.includes(stage.key);
+      });
+      const signoffs = laterReturn
+        ? signoffViewsFromSnapshot(
+            stage,
+            Array.isArray(objectValue(laterReturn).resetSignoffs)
+              ? (objectValue(laterReturn).resetSignoffs as unknown[])
+              : [],
+            usersById,
+          )
+        : signoffViewsFor(stage, signoffRows, usersById, []);
       return {
         key: entry.id,
         stageId: stage.id,

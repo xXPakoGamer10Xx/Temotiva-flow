@@ -28,7 +28,7 @@ import {
 import { Badge, Card, EmptyState, Input, Label, SectionLabel, Select, Textarea } from '@/components/ui/primitives';
 import { CharCounter } from '@/components/ui/char-counter';
 import { formatDate } from '@/lib/utils';
-import { isUnassignedOpenTask, isUrgentPriority } from '@/domain/work-filters';
+import { isUnassignedOpenTask, isUrgentOpenTask } from '@/domain/work-filters';
 import { UrgentPriorityBadge, priorityHighlightClass } from '@/components/shared/priority-highlight';
 import { cn } from '@/lib/utils';
 import { FilterChip, FilterCount } from '@/components/shared/filter-chip';
@@ -64,12 +64,12 @@ export function TasksBoard({
   const areasPresent = DEPARTMENTS.filter((department) => tasks.some((task) => task.department === department));
   const inArea = tasks.filter((task) => area === 'ALL' || task.department === area);
   const unassignedCount = inArea.filter(isUnassignedOpenTask).length;
-  const urgentCount = inArea.filter((task) => task.status !== 'DONE' && isUrgentPriority(task.priority)).length;
+  const urgentCount = inArea.filter(isUrgentOpenTask).length;
   const visible = inArea.filter(
     (task) =>
       (!onlyMine || task.assigneeId === myUserId) &&
       (!onlyUnassigned || isUnassignedOpenTask(task)) &&
-      (!onlyUrgent || isUrgentPriority(task.priority)),
+      (!onlyUrgent || isUrgentOpenTask(task)),
   );
 
   return (
@@ -230,7 +230,7 @@ function TaskCard({ task, people, myUserId }: { task: DeptTaskView; people: Task
   const overdue = task.dueDate !== null && task.status !== 'DONE' && task.dueDate < todayKey();
   const busy = move.isPending || assign.isPending || remove.isPending || plan.isPending;
   // Una tarea hecha ya no necesita llamar la atención.
-  const highlighted = task.status !== 'DONE' && isUrgentPriority(task.priority);
+  const highlighted = isUrgentOpenTask(task);
   const candidates = people.filter((person) => person.departments.includes(task.department));
 
   return (

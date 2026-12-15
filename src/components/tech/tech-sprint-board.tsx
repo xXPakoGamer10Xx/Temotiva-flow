@@ -17,7 +17,7 @@ import {
 import { PRIORITY_LEVELS, TASK_STATUSES } from '@/domain/enums';
 import type { PriorityLevel, PullRequestState, TaskStatus } from '@/domain/enums';
 import { PRIORITY_LABELS, PULL_REQUEST_STATE_LABELS, TASK_STATUS_LABELS } from '@/domain/labels';
-import { isUrgentPriority } from '@/domain/work-filters';
+import { isUrgentOpenTask } from '@/domain/work-filters';
 import { UrgentPriorityBadge, priorityHighlightClass } from '@/components/shared/priority-highlight';
 import { MAX_SPRINT_CAPACITY, MAX_SPRINT_GOAL, MAX_SPRINT_NAME, MAX_TASK_DESCRIPTION, MAX_TASK_HOURS, MAX_TASK_TITLE } from '@/domain/rules';
 import {
@@ -105,7 +105,7 @@ function matchesFocus(task: DeptTaskView, focus: Focus, today: string): boolean 
     case 'unassigned':
       return task.status !== 'DONE' && task.assigneeId === null;
     case 'urgent':
-      return task.status !== 'DONE' && isUrgentPriority(task.priority);
+      return isUrgentOpenTask(task);
   }
 }
 
@@ -511,7 +511,7 @@ function TaskCard({ task, view, myUserId }: { task: DeptTaskView; view: TechSpri
   const next = TASK_STATUSES[index + 1];
   const overdue = isOverdue(task, view.today);
   const busy = move.isPending || assign.isPending || plan.isPending;
-  const highlighted = task.status !== 'DONE' && isUrgentPriority(task.priority);
+  const highlighted = isUrgentOpenTask(task);
 
   return (
     <li>

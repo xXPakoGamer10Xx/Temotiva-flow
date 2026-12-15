@@ -126,10 +126,12 @@ export interface DataStore {
   }): Promise<Initiative | null>;
   /**
    * Devolución a una fase previa (solo Dirección), atómica: aplica el patch a la
-   * iniciativa y anula las aprobaciones vivas de `resetSignoffStageIds` (vuelven
-   * a exigirse al avanzar de nuevo), solo si sigue en `expectedStageId` y
-   * abierta. Devuelve `null` si otra petición se adelantó (nada se escribe).
-   * El historial de las aprobaciones anuladas vive en la caja negra.
+   * iniciativa, anula las aprobaciones vivas de `resetSignoffStageIds` (vuelven
+   * a exigirse al avanzar de nuevo) y limpia `sle_risk_notices` de esas fases
+   * para que el cron vuelva a vigilar su SLE, solo si sigue en
+   * `expectedStageId` y abierta. Devuelve `null` si otra petición se adelantó
+   * (nada se escribe). El historial de las aprobaciones anuladas vive en la
+   * caja negra.
    */
   returnInitiativeToStage(input: {
     initiativeId: string;

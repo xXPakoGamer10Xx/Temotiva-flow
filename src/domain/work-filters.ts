@@ -23,3 +23,11 @@ export const URGENT_PRIORITIES = ['CRITICAL', 'HIGH'] as const satisfies readonl
 export function isUrgentPriority(priority: PriorityLevel): boolean {
   return (URGENT_PRIORITIES as readonly PriorityLevel[]).includes(priority);
 }
+
+/**
+ * Tareas prioritarias abiertas: Alta o Crítica y aún sin terminar. Una tarea
+ * hecha deja de destacarse y de entrar en el filtro «Prioritarias».
+ */
+export function isUrgentOpenTask(task: { priority: PriorityLevel; status: TaskStatus }): boolean {
+  return task.status !== 'DONE' && isUrgentPriority(task.priority);
+}

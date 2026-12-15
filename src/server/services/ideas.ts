@@ -273,25 +273,40 @@ export async function promoteIdea(store: DataStore, session: SessionContext, inp
     });
   } catch (error) {
     // Deshace la reserva para que la idea no quede promovida sin iniciativa.
-    await store.transitionIdea(idea.id, 'PROMOTED', {
-      status: 'APPROVED',
-      statusReason: idea.statusReason,
-      statusChangedBy: idea.statusChangedBy,
-      statusChangedAt: idea.statusChangedAt,
-      updatedAt: idea.updatedAt,
-    });
+    try {
+      await store.transitionIdea(idea.id, 'PROMOTED', {
+        status: 'APPROVED',
+        statusReason: idea.statusReason,
+        statusChangedBy: idea.statusChangedBy,
+        statusChangedAt: idea.statusChangedAt,
+        updatedAt: idea.updatedAt,
+      });
+    } catch {
+      console.error('[temotiva-flow] no se pudo revertir la reserva de idea:', { ideaId: idea.id });
+    }
     throw error;
   }
 
-  const linked = await store.transitionIdea(idea.id, 'PROMOTED', {
-    status: 'PROMOTED',
-    statusReason: null,
-    statusChangedBy: session.userId,
-    statusChangedAt: at,
-    updatedAt: at,
-    promotedInitiativeId: initiative.id,
-  });
-  if (!linked) throw invalidState('No se pudo enlazar la idea con su iniciativa. Avisa a Dirección.');
+  let linked: ProductIdea | null = null;
+  try {
+    linked = await store.transitionIdea(idea.id, 'PROMOTED', {
+      status: 'PROMOTED',
+      statusReason: null,
+      statusChangedBy: session.userId,
+      statusChangedAt: at,
+      updatedAt: at,
+      promotedInitiativeId: initiative.id,
+    });
+  } catch {
+    linked = null;
+  }
+  if (!linked) {
+    console.error('[temotiva-flow] iniciativa creada pero falló el enlace con la idea:', {
+      ideaId: idea.id,
+      initiativeId: initiative.id,
+    });
+    throw invalidState('No se pudo enlazar la idea con su iniciativa. Avisa a Dirección.');
+  }
 
   // En la caja negra de la iniciativa: de qué idea nace (trazabilidad inversa).
   await audit(store, {

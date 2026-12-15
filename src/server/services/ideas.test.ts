@@ -284,4 +284,21 @@ describe('ideas: promover a iniciativa', () => {
     ).rejects.toThrow('fallo de base de datos');
     expect(await s.store.ideaById(idea.id)).toMatchObject({ status: 'APPROVED', promotedInitiativeId: null });
   });
+
+  it('si falla el enlace final tras crear la iniciativa, devuelve INVALID_STATE', async () => {
+    const s = setup();
+    const idea = await approved(s);
+    const original = s.store.transitionIdea.bind(s.store);
+    vi.spyOn(s.store, 'transitionIdea').mockImplementation(async (id, from, patch) => {
+      if (patch.promotedInitiativeId) throw new Error('corte de red');
+      return original(id, from, patch);
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(
+      promoteIdea(s.store, sessionOf(s.productLead), { ideaId: idea.id, priority: 'HIGH', priorityReason: 'ROADMAP' }),
+    ).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
 });

@@ -438,6 +438,9 @@ export class InMemoryDataStore implements DataStore {
         updatedAt: input.resetAt,
       });
     }
+    for (const stageId of input.resetSignoffStageIds) {
+      this.sleRiskNotices.delete(sleRiskNoticeKey(current.id, stageId));
+    }
     this.touched();
     return clone(updated);
   }

@@ -149,4 +149,108 @@ describe('devolver una iniciativa a una fase previa', () => {
     expect((await store.initiativeById('TEMO-503'))?.currentStageId).toBe(STAGE_ID_BY_KEY.PROD);
     expect((await store.initiativeById('TEMO-504'))?.currentStageId).toBe(STAGE_ID_BY_KEY.DEV);
   });
+
+  it('conserva las aprobaciones y talla originales del historial tras devolver y volver a aprobar', async () => {
+    const boss = makeUser({ departments: ['PRODUCT'], role: 'EXECUTIVE' });
+    const otherLead = makeUser({ departments: ['TECH'], role: 'LEAD' });
+    const { store } = makeTestStore([makeInitiative({ currentAssigneeId: boss.id })], [boss, otherLead]);
+
+    // Primer paso por Viabilidad: Legal con nota y Tech con talla M.
+    await completeGate(store, 'TEMO-500', 'FEASIBILITY', boss.id);
+    await store.upsertStageSignoff(
+      {
+        initiativeId: 'TEMO-500',
+        stageId: STAGE_ID_BY_KEY.FEASIBILITY,
+        department: 'LEGAL',
+        isApproved: true,
+        approvedBy: boss.id,
+        approvedAt: TEST_NOW.toISOString(),
+        note: 'Validado consentimiento inicial.',
+        noObservations: false,
+        tshirtSize: null,
+        updatedAt: TEST_NOW.toISOString(),
+      },
+      { expectedStageId: STAGE_ID_BY_KEY.FEASIBILITY },
+    );
+    const t1 = new Date(TEST_NOW.getTime() + 1000);
+    await advanceStage(store, sessionOf(boss), { initiativeId: 'TEMO-500', note: TEST_ADVANCE_NOTE, now: t1 });
+    await completeGate(store, 'TEMO-500', 'CO_DESIGN', boss.id);
+    const t2 = new Date(TEST_NOW.getTime() + 2000);
+    await advanceStage(store, sessionOf(boss), { initiativeId: 'TEMO-500', note: TEST_ADVANCE_NOTE, now: t2 });
+
+    // Se devuelve a Viabilidad; el primer cierre debe conservar su talla M y aprobadores.
+    const t3 = new Date(TEST_NOW.getTime() + 3000);
+    await returnInitiativeToPreviousStage(store, sessionOf(boss), {
+      initiativeId: 'TEMO-500',
+      toStageId: STAGE_ID_BY_KEY.FEASIBILITY,
+      reason: REASON,
+      now: t3,
+    });
+
+    const detailAfterReturn = await getInitiativeDetail(store, 'TEMO-500', { now: t3 });
+    const firstFeasibility = detailAfterReturn.history.find(
+      (block) => block.kind === 'ADVANCED' && block.stageId === STAGE_ID_BY_KEY.FEASIBILITY,
+    );
+    expect(firstFeasibility?.tshirtSize).toBe('M');
+    expect(firstFeasibility?.signoffs.every((s) => s.isApproved && s.isSatisfied)).toBe(true);
+    expect(firstFeasibility?.signoffs.find((s) => s.department === 'LEGAL')?.hadNote).toBe(true);
+
+    // Segundo paso por Viabilidad con otro aprobador de Tech y talla XL: no pisa el primer cierre.
+    await completeGate(store, 'TEMO-500', 'FEASIBILITY', boss.id);
+    await store.upsertStageSignoff(
+      {
+        initiativeId: 'TEMO-500',
+        stageId: STAGE_ID_BY_KEY.FEASIBILITY,
+        department: 'TECH',
+        isApproved: true,
+        approvedBy: otherLead.id,
+        approvedAt: new Date(TEST_NOW.getTime() + 4000).toISOString(),
+        note: null,
+        noObservations: false,
+        tshirtSize: 'XL',
+        updatedAt: new Date(TEST_NOW.getTime() + 4000).toISOString(),
+      },
+      { expectedStageId: STAGE_ID_BY_KEY.FEASIBILITY },
+    );
+    const t5 = new Date(TEST_NOW.getTime() + 5000);
+    await advanceStage(store, sessionOf(boss), { initiativeId: 'TEMO-500', note: TEST_ADVANCE_NOTE, now: t5 });
+
+    const detailAfterSecond = await getInitiativeDetail(store, 'TEMO-500', { now: t5 });
+    const feasibilityBlocks = detailAfterSecond.history.filter(
+      (block) => block.kind === 'ADVANCED' && block.stageId === STAGE_ID_BY_KEY.FEASIBILITY,
+    );
+    expect(feasibilityBlocks).toHaveLength(2);
+    expect(feasibilityBlocks[0]?.tshirtSize).toBe('M');
+    expect(feasibilityBlocks[0]?.signoffs.find((s) => s.department === 'TECH')?.approvedBy?.id).toBe(boss.id);
+    expect(feasibilityBlocks[1]?.tshirtSize).toBe('XL');
+    expect(feasibilityBlocks[1]?.signoffs.find((s) => s.department === 'TECH')?.approvedBy?.id).toBe(otherLead.id);
+  });
+
+  it('limpia los avisos de SLE en riesgo de las fases reabiertas', async () => {
+    const s = await setupAt('DEV');
+    await s.store.insertSleRiskNotice({
+      initiativeId: 'TEMO-500',
+      stageId: STAGE_ID_BY_KEY.CO_DESIGN,
+      notifiedAt: TEST_NOW.toISOString(),
+    });
+    // Antes de devolver ya existía el aviso.
+    expect(
+      await s.store.insertSleRiskNotice({
+        initiativeId: 'TEMO-500',
+        stageId: STAGE_ID_BY_KEY.CO_DESIGN,
+        notifiedAt: TEST_NOW.toISOString(),
+      }),
+    ).toBe(false);
+
+    await returnAs(s.store, sessionOf(s.boss), 'CO_DESIGN');
+
+    // Al devolver a Diseño, se limpia su marca para poder volver a avisar si entra en riesgo.
+    expect(
+      await s.store.insertSleRiskNotice({
+        initiativeId: 'TEMO-500',
+        stageId: STAGE_ID_BY_KEY.CO_DESIGN,
+        notifiedAt: TEST_NOW.toISOString(),
+      }),
+    ).toBe(true);
+  });
 });

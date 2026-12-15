@@ -736,6 +736,12 @@ export class PostgresDataStore implements DataStore {
            WHERE initiative_id = $1 AND stage_id = ANY($2::int[])`,
           [input.initiativeId, input.resetSignoffStageIds, input.resetAt],
         );
+        // El SLE de las fases reabiertas empieza de cero; el cron volverá a avisar si entran en riesgo.
+        await client.query(
+          `DELETE FROM sle_risk_notices
+            WHERE initiative_id = $1 AND stage_id = ANY($2::int[])`,
+          [input.initiativeId, input.resetSignoffStageIds],
+        );
       }
       await client.query('COMMIT');
     } catch (e) {
