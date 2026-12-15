@@ -29,7 +29,9 @@ import type { DepartmentRequest, DepartmentRequestAttachment, DepartmentRequestS
 import type { PushSubscriptionRecord, SleRiskNotice } from '@/domain/push';
 import type { DeptTaskReadCycle } from '@/domain/task-read';
 import type { DeptTaskNote, DeptTaskNoteRevision } from '@/domain/task-note';
-import type { DataStore, DeptTaskPatch, SprintPatch } from './types';
+import type { DataStore, DeptTaskPatch, IdeaTransitionPatch, SprintPatch } from './types';
+import type { IdeaStatus } from '@/domain/enums';
+import type { ProductIdea, ProductIdeaComment, ProductIdeaSupport } from '@/domain/idea';
 
 /** Copia defensiva: nadie fuera del store puede mutar una fila por referencia. */
 function clone<T>(value: T): T {
@@ -77,6 +79,11 @@ export class InMemoryDataStore implements DataStore {
   /** Spec 005: append-only, en orden de alta. */
   private stageNotes: StageNote[] = [];
   private customChecks = new Map<string, CustomCheck>();
+  private ideas = new Map<string, ProductIdea>();
+  /** Append-only, en orden de alta. */
+  private ideaComments: ProductIdeaComment[] = [];
+  /** Por `${ideaId}::${userId}`, la PK del DDL. */
+  private ideaSupports = new Map<string, ProductIdeaSupport>();
   private activityLog: ActivityLogEntry[] = [];
   private onChange: (() => void) | null = null;
 
@@ -115,6 +122,8 @@ export class InMemoryDataStore implements DataStore {
         clone({
           ...task,
           code: task.code ?? null,
+          // Snapshots anteriores a la prioridad de tareas (feedback): Normal.
+          priority: task.priority ?? 'NORMAL',
           estimatedHours: task.estimatedHours ?? null,
           sprintId: task.sprintId ?? null,
           pullRequest: task.pullRequest ?? null,
@@ -157,6 +166,11 @@ export class InMemoryDataStore implements DataStore {
     );
     this.stageNotes = (data.stageNotes ?? []).map(clone);
     this.customChecks = new Map((data.customChecks ?? []).map((check) => [check.id, clone(check)]));
+    this.ideas = new Map((data.productIdeas ?? []).map((idea) => [idea.id, clone(idea)]));
+    this.ideaComments = (data.productIdeaComments ?? []).map(clone);
+    this.ideaSupports = new Map(
+      (data.productIdeaSupports ?? []).map((support) => [ideaSupportKey(support.ideaId, support.userId), clone(support)]),
+    );
     this.activityLog = data.activityLog.map((entry) => clone(entry));
   }
 
@@ -190,6 +204,9 @@ export class InMemoryDataStore implements DataStore {
       stageSignoffs: [...this.stageSignoffs.values()].map(clone),
       stageNotes: this.stageNotes.map(clone),
       customChecks: [...this.customChecks.values()].map(clone),
+      productIdeas: [...this.ideas.values()].map(clone),
+      productIdeaComments: this.ideaComments.map(clone),
+      productIdeaSupports: [...this.ideaSupports.values()].map(clone),
       activityLog: this.activityLog.map(clone),
     };
   }
@@ -393,6 +410,37 @@ export class InMemoryDataStore implements DataStore {
     const updated: Initiative = { ...current, ...input.patch };
     this.initiatives.set(current.id, updated);
     this.stageNotes.push(clone(input.note));
+    this.touched();
+    return clone(updated);
+  }
+
+  async returnInitiativeToStage(input: {
+    initiativeId: string;
+    expectedStageId: number;
+    patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
+    resetSignoffStageIds: number[];
+    resetAt: string;
+  }): Promise<Initiative | null> {
+    const current = this.initiatives.get(input.initiativeId);
+    if (!current || !isOpenInStage(current, input.expectedStageId)) return null;
+    const updated: Initiative = { ...current, ...clone(input.patch) };
+    this.initiatives.set(current.id, updated);
+    for (const [key, signoff] of this.stageSignoffs) {
+      if (signoff.initiativeId !== current.id || !input.resetSignoffStageIds.includes(signoff.stageId)) continue;
+      this.stageSignoffs.set(key, {
+        ...signoff,
+        isApproved: false,
+        approvedBy: null,
+        approvedAt: null,
+        note: null,
+        noObservations: false,
+        tshirtSize: null,
+        updatedAt: input.resetAt,
+      });
+    }
+    for (const stageId of input.resetSignoffStageIds) {
+      this.sleRiskNotices.delete(sleRiskNoticeKey(current.id, stageId));
+    }
     this.touched();
     return clone(updated);
   }
@@ -706,6 +754,55 @@ export class InMemoryDataStore implements DataStore {
     this.touched();
   }
 
+  // --- Ideas / Backlog de producto ----------------------------------------------
+
+  async listIdeas(): Promise<ProductIdea[]> {
+    return [...this.ideas.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(clone);
+  }
+
+  async ideaById(id: string): Promise<ProductIdea | null> {
+    const idea = this.ideas.get(id);
+    return idea ? clone(idea) : null;
+  }
+
+  async insertIdea(idea: ProductIdea): Promise<ProductIdea> {
+    if (this.ideas.has(idea.id)) throw new Error(`Idea duplicada: ${idea.id}`);
+    this.ideas.set(idea.id, clone(idea));
+    this.touched();
+    return clone(idea);
+  }
+
+  async transitionIdea(id: string, from: IdeaStatus, patch: IdeaTransitionPatch): Promise<ProductIdea | null> {
+    const current = this.ideas.get(id);
+    if (!current) throw new Error(`Idea no encontrada: ${id}`);
+    if (current.status !== from) return null;
+    if (patch.promotedInitiativeId !== undefined && current.promotedInitiativeId !== null) return null;
+    const updated: ProductIdea = { ...current, ...clone(patch) };
+    this.ideas.set(id, updated);
+    this.touched();
+    return clone(updated);
+  }
+
+  async listIdeaComments(ideaId?: string): Promise<ProductIdeaComment[]> {
+    return this.ideaComments.filter((comment) => !ideaId || comment.ideaId === ideaId).map(clone);
+  }
+
+  async insertIdeaComment(comment: ProductIdeaComment): Promise<ProductIdeaComment> {
+    this.ideaComments.push(clone(comment));
+    this.touched();
+    return clone(comment);
+  }
+
+  async listIdeaSupports(ideaId?: string): Promise<ProductIdeaSupport[]> {
+    return [...this.ideaSupports.values()].filter((support) => !ideaId || support.ideaId === ideaId).map(clone);
+  }
+
+  async setIdeaSupport(support: ProductIdeaSupport): Promise<ProductIdeaSupport> {
+    this.ideaSupports.set(ideaSupportKey(support.ideaId, support.userId), clone(support));
+    this.touched();
+    return clone(support);
+  }
+
   async listFeedback(): Promise<FeedbackItem[]> {
     return [...this.feedback.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(clone);
   }
@@ -1006,6 +1103,10 @@ function stageSignoffKey(initiativeId: string, stageId: number, department: stri
 /** Guarda de las escrituras de la spec 005: sigue en esa fase y abierta. */
 function isOpenInStage(initiative: Initiative, stageId: number): boolean {
   return initiative.currentStageId === stageId && !initiative.isArchived && !initiative.finalizedAt;
+}
+
+function ideaSupportKey(ideaId: string, userId: string): string {
+  return `${ideaId}::${userId}`;
 }
 
 function sleRiskNoticeKey(initiativeId: string, stageId: number): string {

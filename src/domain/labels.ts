@@ -5,6 +5,8 @@ import type {
   FeedbackStatus,
   HelpStatus,
   HelpType,
+  IdeaImpact,
+  IdeaStatus,
   LinkKind,
   PriorityLevel,
   PriorityReason,
@@ -115,6 +117,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
   INITIATIVE_CREATED: 'Iniciativa creada',
   STAGE_TRANSITION: 'Cambio de fase',
+  STAGE_RETURNED: 'Devuelta a una fase previa',
   STAGE_SKIPPED: 'Fase marcada como No aplica',
   STAGE_RESTORED: 'Fase incluida de nuevo en la ruta',
   EXCEPTION_OVERRIDE: 'Avance excepcional',
@@ -171,6 +174,11 @@ export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
   CUSTOM_CHECK_UPDATED: 'Casilla adicional actualizada',
   CUSTOM_CHECK_REMOVED: 'Casilla adicional retirada',
   INITIATIVE_FINALIZED: 'Iniciativa finalizada',
+  IDEA_CREATED: 'Idea propuesta',
+  IDEA_STATUS_CHANGED: 'Estado de idea cambiado',
+  IDEA_COMMENTED: 'Comentario en idea',
+  IDEA_SUPPORT_CHANGED: 'Apoyo a idea',
+  IDEA_PROMOTED: 'Idea promovida a iniciativa',
 };
 
 export const TSHIRT_SIZE_LABELS: Record<TshirtSize, string> = {
@@ -243,6 +251,20 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   PENDING: 'Pendiente',
   IN_PROGRESS: 'En proceso',
   DONE: 'Hecho',
+};
+
+export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
+  NEW: 'Nueva / En revisión',
+  EVALUATING: 'En valoración',
+  APPROVED: 'Aprobada para tablero',
+  SHELVED: 'En el cajón',
+  PROMOTED: 'Promovida a iniciativa',
+};
+
+export const IDEA_IMPACT_LABELS: Record<IdeaImpact, string> = {
+  LOW: 'Impacto bajo',
+  MEDIUM: 'Impacto medio',
+  HIGH: 'Impacto alto',
 };
 
 export const LINK_KIND_LABELS: Record<LinkKind, string> = {

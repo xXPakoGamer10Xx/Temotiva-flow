@@ -101,7 +101,7 @@ db/01-schema.sql          # DDL PostgreSQL con las extensiones V1 marcadas
 6. **Propiedad:** al avanzar de fase, `owner_department = default_owner_department` de la nueva fase y `current_assignee_id = NULL`. Reasignación solo LEAD/EXECUTIVE con motivo → evento `OWNER_REASSIGNED`.
 7. **Prioridad:** crear iniciativa exige `priority` + `priority_reason` (motivo obligatorio).
 8. **Ciclo de vida:** archivado = soft-delete (`is_archived`); las entidades nunca se borran físicamente y el audit log permanece intacto.
-9. **Fases:** 7 cerradas y secuenciales: IDEACIÓN → VIABILIDAD → DISEÑO (clave `CO_DESIGN`) → READY → DESARROLLO → QA & STAGING → PRODUCCIÓN. Sin saltos sin compuerta. Una fase **futura** (nunca la actual, ni IDEACIÓN ni PRODUCCIÓN) solo se omite marcada "No aplica" por el LEAD del área dueña de esa fase o EXECUTIVE, con motivo (≥30) y evento `STAGE_SKIPPED`/`STAGE_RESTORED`; la compuerta de la fase actual sigue exigiéndose.
+9. **Fases:** 7 cerradas y secuenciales: IDEACIÓN → VIABILIDAD → DISEÑO (clave `CO_DESIGN`) → READY → DESARROLLO → QA & STAGING → PRODUCCIÓN. Sin saltos sin compuerta. Una fase **futura** (nunca la actual, ni IDEACIÓN ni PRODUCCIÓN) solo se omite marcada "No aplica" por el LEAD del área dueña de esa fase o EXECUTIVE, con motivo (≥30) y evento `STAGE_SKIPPED`/`STAGE_RESTORED`; la compuerta de la fase actual sigue exigiéndose. Solo EXECUTIVE puede devolver una iniciativa abierta a una fase previa aplicable con motivo (≥20), anulando aprobaciones de las fases reabiertas y dejando evento `STAGE_RETURNED`.
 10. **Compuerta por departamento:** cada aprobación la registra una persona de su área (EXECUTIVE puede sobre cualquiera) y solo en la fase actual. Los items de checklist los marca su `responsible_department`; no se marcan items de otra fase.
 11. **Acceso:** la tabla `users` es la lista de acceso; sin perfil activo no hay sesión.
 12. **Áreas múltiples:** una persona puede llevar varias. Toda comprobación es `session.departments.includes(x)` (o `belongsTo`), **nunca** `session.department === x`.
@@ -112,6 +112,7 @@ db/01-schema.sql          # DDL PostgreSQL con las extensiones V1 marcadas
 17. **Finalización:** solo desde PRODUCCIÓN, con la aprobación de Tech y nota de cierre, sin override. La iniciativa finalizada (`finalized_at`) es de solo lectura (`assertInitiativeOpen`) y sale de tablero, radar, Mi trabajo, push y métricas operativas; vive en `/finalizadas`.
 18. **Notas de avance:** `initiative_stage_notes` es append-only; el avance y su nota se guardan en una sola transacción condicional por fase.
 19. **Notas de tareas:** son solo aviso (nunca tocan `is_blocked` ni el SLE). Editan y retiran solo el autor o EXECUTIVE; cada edición guarda la versión anterior y usa `expectedVersion`. La caja negra guarda ids, tipo y longitud, nunca el texto.
+20. **Ideas / Backlog:** en `/ideas`, cualquiera propone ideas para sus áreas (EXECUTIVE para cualquiera), comenta y apoya; las maduran el LEAD del área proponente, los LEAD de Producto/Psicología o EXECUTIVE. Enviar a Ideación (crear iniciativa) exige estado `APPROVED` y rol LEAD de Producto/Psicología o EXECUTIVE. Comentarios append-only; la caja negra nunca guarda su texto.
 
 ---
 

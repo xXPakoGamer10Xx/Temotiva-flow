@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-react';
-import { TSHIRT_SIZE_LABELS } from '@/domain/labels';
+import { ChevronRight, Undo2 } from 'lucide-react';
+import { DEPARTMENT_SHORT, TSHIRT_SIZE_LABELS } from '@/domain/labels';
 import type { InitiativeDetailView, StageHistoryView } from '@/server/services/views';
 import { Badge, SectionLabel } from '@/components/ui/primitives';
 import { formatDateTime } from '@/lib/utils';
@@ -51,9 +51,16 @@ function HistoryBlock({ block, defaultOpen }: { block: StageHistoryView; default
           <span className="text-fg-subtle">
             {' · '}
             {formatDateTime(block.closedAt)}
-            {block.closedBy ? ` · ${block.kind === 'FINALIZED' ? 'Finalizó' : 'Avanzó'}: ${block.closedBy.name}` : ''}
+            {block.closedBy
+              ? ` · ${block.kind === 'FINALIZED' ? 'Finalizó' : block.kind === 'RETURNED' ? 'Devolvió' : 'Avanzó'}: ${block.closedBy.name}`
+              : ''}
           </span>
         </span>
+        {block.kind === 'RETURNED' ? (
+          <Badge tone="warning" className="shrink-0">
+            <Undo2 className="size-3" aria-hidden /> Devuelta a {block.toStageName ?? '—'}
+          </Badge>
+        ) : null}
         {block.isOverride ? (
           <Badge tone="warning" className="shrink-0">
             <span aria-hidden="true">⚠️</span> Excepcional
@@ -73,17 +80,32 @@ function HistoryBlock({ block, defaultOpen }: { block: StageHistoryView; default
 
       <div className="space-y-3 border-t border-border px-3 py-2.5">
         <div className="space-y-1">
-          <SectionLabel>{block.kind === 'FINALIZED' ? 'Nota de cierre' : 'Nota de avance'}</SectionLabel>
+          <SectionLabel>
+            {block.kind === 'FINALIZED' ? 'Nota de cierre' : block.kind === 'RETURNED' ? 'Motivo de la devolución' : 'Nota de avance'}
+          </SectionLabel>
           {block.note ? (
             <p className="whitespace-pre-line text-sm leading-relaxed text-fg">{block.note}</p>
           ) : (
             <p className="text-xs text-fg-subtle">Avance anterior a la nota obligatoria: no se registró nota.</p>
           )}
           <p className="text-xs text-fg-subtle">
-            {block.kind === 'FINALIZED' ? 'Iniciativa finalizada' : `Pasó a ${block.toStageName ?? '—'}`}
+            {block.kind === 'FINALIZED'
+              ? 'Iniciativa finalizada'
+              : block.kind === 'RETURNED'
+                ? `Dirección la devolvió a ${block.toStageName ?? '—'}`
+                : `Pasó a ${block.toStageName ?? '—'}`}
             {block.skippedStageNames.length > 0 ? ` · omitió ${block.skippedStageNames.join(', ')}` : ''}
           </p>
         </div>
+
+        {block.resetApprovals.length > 0 ? (
+          <div className="space-y-1">
+            <SectionLabel>Aprobaciones anuladas (se repiten al avanzar)</SectionLabel>
+            <p className="text-xs text-fg-muted">
+              {block.resetApprovals.map((item) => `${item.stageName} · ${DEPARTMENT_SHORT[item.department]}`).join(' — ')}
+            </p>
+          </div>
+        ) : null}
 
         {block.signoffs.length > 0 ? (
           <div className="space-y-1">

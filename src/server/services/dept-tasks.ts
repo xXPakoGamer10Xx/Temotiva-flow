@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { DEPARTMENTS, TASK_STATUSES } from '@/domain/enums';
-import type { Department, TaskStatus } from '@/domain/enums';
+import { DEPARTMENTS, PRIORITY_LEVELS, TASK_STATUSES } from '@/domain/enums';
+import type { Department, PriorityLevel, TaskStatus } from '@/domain/enums';
 import { MAX_TASK_DESCRIPTION, MAX_TASK_HOURS, MAX_TASK_TITLE, MIN_TASK_TITLE, TECH_TASK_PREFIX } from '@/domain/rules';
 import type { DeptTask, SessionContext, TaskPullRequest } from '@/domain/types';
 import { belongsTo } from '@/domain/types';
@@ -53,6 +53,11 @@ function checkHours(value: number | null): number | null {
   return value;
 }
 
+function checkPriority(value: PriorityLevel): PriorityLevel {
+  if (!PRIORITY_LEVELS.includes(value)) throw invalid('La prioridad indicada no existe.');
+  return value;
+}
+
 async function assertSprint(store: DataStore, department: Department, sprintId: string): Promise<void> {
   const sprint = await store.sprintById(sprintId);
   if (!sprint || sprint.isArchived || sprint.department !== department) {
@@ -87,6 +92,8 @@ export interface CreateDeptTaskInput {
   title: string;
   description?: string;
   department?: Department;
+  /** Feedback (Anda · Legal): Normal si no se indica. */
+  priority?: PriorityLevel;
   assigneeId?: string | null;
   initiativeId?: string | null;
   dueDate?: string | null;
@@ -114,6 +121,7 @@ export async function createDeptTask(
   if (description.length > MAX_TASK_DESCRIPTION) {
     throw invalid(`La descripción admite hasta ${MAX_TASK_DESCRIPTION} caracteres.`);
   }
+  const priority = checkPriority(input.priority ?? 'NORMAL');
   const dueDate = checkDueDate(input.dueDate ?? null);
   const estimatedHours = checkHours(input.estimatedHours ?? null);
   const sprintId = input.sprintId ?? null;
@@ -129,6 +137,7 @@ export async function createDeptTask(
     description,
     department,
     status: 'TODO',
+    priority,
     assigneeId,
     initiativeId,
     dueDate,
@@ -146,7 +155,7 @@ export async function createDeptTask(
     session,
     actionType: 'TASK_CREATED',
     fieldName: 'dept_tasks',
-    newValue: { taskId: task.id, code: task.code, title, department, assigneeId, sprintId, estimatedHours, dueDate },
+    newValue: { taskId: task.id, code: task.code, title, department, priority, assigneeId, sprintId, estimatedHours, dueDate },
     at: now,
   });
   // Spec 003 (RF-01): crearla con alguien abre su ciclo de lectura.
@@ -220,21 +229,24 @@ export interface PlanDeptTaskInput {
   dueDate?: string | null;
   estimatedHours?: number | null;
   sprintId?: string | null;
+  /** Feedback (Anda · Legal): la prioridad se planifica como el resto. */
+  priority?: PriorityLevel;
   now?: Date;
 }
 
 /**
- * Planificación: fecha límite, horas estimadas y sprint. Solo el responsable
+ * Planificación: prioridad, fecha límite, horas estimadas y sprint. Solo el responsable
  * del área o Dirección; el equipo las ve pero no las cambia.
  */
 export async function planDeptTask(store: DataStore, session: SessionContext, input: PlanDeptTaskInput): Promise<DeptTask> {
   const now = input.now ?? new Date();
   const task = await loadTask(store, session, input.taskId);
   if (!canManageDeptTasks(session, task.department)) {
-    throw forbidden('Solo el responsable del área o Dirección planifican horas, fechas y sprint.');
+    throw forbidden('Solo el responsable del área o Dirección planifican prioridad, horas, fechas y sprint.');
   }
 
-  const patch: { dueDate?: string | null; estimatedHours?: number | null; sprintId?: string | null } = {};
+  const patch: { dueDate?: string | null; estimatedHours?: number | null; sprintId?: string | null; priority?: PriorityLevel } = {};
+  if (input.priority !== undefined && checkPriority(input.priority) !== task.priority) patch.priority = input.priority;
   if (input.dueDate !== undefined && checkDueDate(input.dueDate) !== task.dueDate) patch.dueDate = input.dueDate;
   if (input.estimatedHours !== undefined && checkHours(input.estimatedHours) !== task.estimatedHours) {
     patch.estimatedHours = input.estimatedHours;
@@ -292,6 +304,7 @@ export interface DeptTaskView extends TaskNotesProjection {
   description: string;
   department: Department;
   status: TaskStatus;
+  priority: PriorityLevel;
   assigneeId: string | null;
   assigneeName: string | null;
   initiativeId: string | null;
@@ -348,6 +361,7 @@ export function toDeptTaskView(
     description: task.description,
     department: task.department,
     status: task.status,
+    priority: task.priority,
     assigneeId: task.assigneeId,
     assigneeName: task.assigneeId ? (userName.get(task.assigneeId) ?? 'Persona retirada') : null,
     initiativeId: task.initiativeId,

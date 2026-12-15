@@ -16,7 +16,13 @@ import { createDependency } from './dependencies';
 import { assertInitiativeOpen, consolidateBlockedTime, isFinalized, loadInitiative } from './blocking';
 import { DomainError, forbidden, invalid, invalidState, notFound } from './errors';
 import { evaluateGate, type GateEvaluation } from './gate';
-import { assertCanSkip, assertSkipReason, nextApplicableStage, stagesSkippedBetween } from './stage-route';
+import {
+  assertCanSkip,
+  assertSkipReason,
+  nextApplicableStage,
+  previousApplicableStages,
+  stagesSkippedBetween,
+} from './stage-route';
 import {
   assertPermission,
   canAdvanceInitiative,
@@ -26,6 +32,7 @@ import {
   canFinalizeInitiative,
   canOverrideGate,
   canReassignOwner,
+  canReturnInitiative,
 } from './rbac';
 import { DEPARTMENT_LABELS } from '@/domain/labels';
 
@@ -39,8 +46,10 @@ import { DEPARTMENT_LABELS } from '@/domain/labels';
 
 import {
   MAX_INITIATIVE_DESCRIPTION,
+  MAX_RETURN_REASON,
   MAX_STAGE_ADVANCE_NOTE,
   MIN_ARCHIVE_REASON,
+  MIN_RETURN_REASON,
   MIN_INITIATIVE_DESCRIPTION,
   MIN_INITIATIVE_TITLE,
   MIN_STAGE_ADVANCE_NOTE,
@@ -530,6 +539,123 @@ export async function advanceStage(
     toStage,
     overridden: overrideMetadata !== null,
   };
+}
+
+export interface ReturnInitiativeInput {
+  initiativeId: string;
+  /** Fase destino: activa, aplicable y estrictamente anterior a la actual. */
+  toStageId: number;
+  reason: string;
+  now?: Date;
+}
+
+/**
+ * Devolver una iniciativa a una fase previa (solo Dirección), p. ej. cuando en
+ * Desarrollo o QA aparece un error que obliga a revisar Viabilidad o Diseño.
+ *
+ * Para que al volver a avanzar se pasen los controles de forma limpia:
+ * - se anulan las aprobaciones vivas de la fase destino y de las que había
+ *   entre ella y la actual (incluida), que vuelven a exigirse en cada compuerta;
+ *   la caja negra guarda la instantánea de lo anulado y los avances previos
+ *   siguen en el historial;
+ * - la propiedad pasa al área de la fase destino y se limpia la asignación,
+ *   igual que al avanzar (AGENTS.md §5.6);
+ * - el SLE de la fase destino empieza de cero; una parada vigente y las
+ *   dependencias abiertas se conservan (no-ping-pong, §5.3).
+ * No escribe nota de avance: el motivo vive en el evento `STAGE_RETURNED`.
+ */
+export async function returnInitiativeToPreviousStage(
+  store: DataStore,
+  session: SessionContext,
+  input: ReturnInitiativeInput,
+): Promise<{ initiative: Initiative; fromStage: WorkflowStage; toStage: WorkflowStage }> {
+  const now = input.now ?? new Date();
+  assertPermission(canReturnInitiative(session), 'Solo Dirección puede devolver una iniciativa a una fase previa.');
+
+  const initiative = await loadInitiative(store, input.initiativeId);
+  assertInitiativeOpen(initiative);
+
+  const stages = await store.listStages();
+  const fromStage = stages.find((stage) => stage.id === initiative.currentStageId);
+  if (!fromStage) throw notFound('La fase actual de la iniciativa no existe.');
+  const toStage = stages.find((stage) => stage.id === input.toStageId);
+  if (!toStage) throw invalid('La fase destino no existe.');
+  if (toStage.orderIndex >= fromStage.orderIndex) {
+    throw invalid('Solo se devuelve a una fase anterior a la actual; para avanzar usa «Avanzar fase».');
+  }
+  if (!previousApplicableStages(stages, fromStage, initiative.skippedStageIds).some((stage) => stage.id === toStage.id)) {
+    throw invalid(`${toStage.name} no forma parte de la ruta de esta iniciativa (está marcada como No aplica).`);
+  }
+
+  const reason = input.reason.trim();
+  if (reason.length < MIN_RETURN_REASON || reason.length > MAX_RETURN_REASON) {
+    throw invalid(
+      `Explica qué error o bloqueo obliga a volver (entre ${MIN_RETURN_REASON} y ${MAX_RETURN_REASON} caracteres).`,
+    );
+  }
+
+  // Fases cuyo trabajo se reabre: de la destino a la actual, ambas incluidas.
+  const reopened = stages.filter(
+    (stage) => stage.orderIndex >= toStage.orderIndex && stage.orderIndex <= fromStage.orderIndex,
+  );
+  const reopenedIds = reopened.map((stage) => stage.id);
+  const stageKeyById = new Map(stages.map((stage) => [stage.id, stage.key]));
+  const resetSignoffs = (await store.listStageSignoffs(initiative.id))
+    .filter((signoff) => signoff.isApproved && reopenedIds.includes(signoff.stageId))
+    .map((signoff) => ({
+      stageKey: stageKeyById.get(signoff.stageId) ?? null,
+      department: signoff.department,
+      approvedBy: signoff.approvedBy,
+      approvedAt: signoff.approvedAt,
+      tshirtSize: signoff.tshirtSize,
+      hasNote: signoff.note !== null,
+      noObservations: signoff.noObservations,
+    }));
+
+  const elapsedMs = Math.max(0, now.getTime() - new Date(initiative.stageEnteredAt).getTime());
+  const blockedMs = Math.min(elapsedMs, consolidateBlockedTime(initiative, now));
+
+  const updated = await store.returnInitiativeToStage({
+    initiativeId: initiative.id,
+    expectedStageId: fromStage.id,
+    resetSignoffStageIds: reopenedIds,
+    resetAt: now.toISOString(),
+    patch: {
+      currentStageId: toStage.id,
+      ownerDepartment: toStage.defaultOwnerDepartment,
+      currentAssigneeId: null,
+      stageEnteredAt: now.toISOString(),
+      blockedMsInStage: 0,
+      blockedSince: initiative.isBlocked ? now.toISOString() : null,
+      updatedAt: now.toISOString(),
+    },
+  });
+  if (!updated) throw invalidState('La iniciativa ya ha cambiado de fase. Recarga la ficha.');
+
+  // Auditado justo tras el cambio: origen, destino, quién (la sesión), motivo y
+  // la instantánea de las aprobaciones anuladas.
+  await audit(store, {
+    initiativeId: initiative.id,
+    session,
+    actionType: 'STAGE_RETURNED',
+    fromStageId: fromStage.id,
+    toStageId: toStage.id,
+    fieldName: 'current_stage_id',
+    oldValue: { stageKey: fromStage.key, ownerDepartment: initiative.ownerDepartment },
+    newValue: {
+      stageKey: toStage.key,
+      reason,
+      ownerDepartment: toStage.defaultOwnerDepartment,
+      durationMs: elapsedMs,
+      blockedMs,
+      netDurationMs: elapsedMs - blockedMs,
+      reopenedStageKeys: reopened.map((stage) => stage.key),
+      resetSignoffs,
+    },
+    at: now,
+  });
+
+  return { initiative: updated, fromStage, toStage };
 }
 
 export type FinalizeResult =

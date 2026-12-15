@@ -8,6 +8,7 @@ import {
   canChangePriority,
   canManageCustomCheck,
   canOverrideGate,
+  canReturnInitiative,
 } from '@/server/services/rbac';
 import { DEPARTMENT_LABELS } from '@/domain/labels';
 import { getInitiativeDetail } from '@/server/services/views';
@@ -58,6 +59,8 @@ export async function InitiativeSheetHost({
         canBlock: canBlockInitiative(session, initiative),
         canChangePriority: canChangePriority(session, initiative),
         canManageCustomChecks: canManageCustomCheck(session, initiative, detail.stage.key),
+        // Solo Dirección devuelve una iniciativa a una fase previa.
+        canReturn: canReturnInitiative(session),
         ownerLabel: DEPARTMENT_LABELS[initiative.ownerDepartment],
       }}
     />

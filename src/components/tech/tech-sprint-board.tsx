@@ -14,9 +14,11 @@ import {
   Plus,
   Undo2,
 } from 'lucide-react';
-import { TASK_STATUSES } from '@/domain/enums';
-import type { PullRequestState, TaskStatus } from '@/domain/enums';
-import { PULL_REQUEST_STATE_LABELS, TASK_STATUS_LABELS } from '@/domain/labels';
+import { PRIORITY_LEVELS, TASK_STATUSES } from '@/domain/enums';
+import type { PriorityLevel, PullRequestState, TaskStatus } from '@/domain/enums';
+import { PRIORITY_LABELS, PULL_REQUEST_STATE_LABELS, TASK_STATUS_LABELS } from '@/domain/labels';
+import { isUrgentOpenTask } from '@/domain/work-filters';
+import { UrgentPriorityBadge, priorityHighlightClass } from '@/components/shared/priority-highlight';
 import { MAX_SPRINT_CAPACITY, MAX_SPRINT_GOAL, MAX_SPRINT_NAME, MAX_TASK_DESCRIPTION, MAX_TASK_HOURS, MAX_TASK_TITLE } from '@/domain/rules';
 import {
   assignDeptTaskAction,
@@ -84,7 +86,8 @@ type Focus =
   | { kind: 'person'; userId: string | null }
   | { kind: 'overdue' }
   | { kind: 'unestimated' }
-  | { kind: 'unassigned' };
+  | { kind: 'unassigned' }
+  | { kind: 'urgent' };
 
 const isOverdue = (task: DeptTaskView, today: string): boolean =>
   task.dueDate !== null && task.status !== 'DONE' && task.dueDate < today;
@@ -101,6 +104,8 @@ function matchesFocus(task: DeptTaskView, focus: Focus, today: string): boolean 
       return task.status !== 'DONE' && task.estimatedHours === null;
     case 'unassigned':
       return task.status !== 'DONE' && task.assigneeId === null;
+    case 'urgent':
+      return isUrgentOpenTask(task);
   }
 }
 
@@ -340,6 +345,14 @@ function RiskStrip({ view, focus, onFocus }: { view: TechSprintView; focus: Focu
     { key: 'overdue', count: risks.overdue, label: 'vencidas', tone: 'danger', focus: { kind: 'overdue' } },
     { key: 'unestimated', count: risks.unestimated, label: 'sin horas', tone: 'warning', focus: { kind: 'unestimated' } },
     { key: 'unassigned', count: risks.unassigned, label: 'sin asignar', tone: 'warning', focus: { kind: 'unassigned' } },
+    // Feedback (Anda · Legal): las de prioridad Alta o Crítica que siguen abiertas.
+    {
+      key: 'urgent',
+      count: view.tasks.filter((task) => matchesFocus(task, { kind: 'urgent' }, view.today)).length,
+      label: 'prioritarias',
+      tone: 'danger',
+      focus: { kind: 'urgent' },
+    },
     { key: 'all', count: risks.inReview, label: 'esperando revisión de PR', tone: 'info' },
     { key: 'all', count: risks.overloadedPeople, label: risks.overloadedPeople === 1 ? 'persona sobrecargada' : 'personas sobrecargadas', tone: 'danger' },
   ];
@@ -498,15 +511,21 @@ function TaskCard({ task, view, myUserId }: { task: DeptTaskView; view: TechSpri
   const next = TASK_STATUSES[index + 1];
   const overdue = isOverdue(task, view.today);
   const busy = move.isPending || assign.isPending || plan.isPending;
+  const highlighted = isUrgentOpenTask(task);
 
   return (
     <li>
       <Card
-        className={cn('space-y-2 p-2.5', overdue && 'border-[var(--danger)]')}
+        className={cn(
+          'relative space-y-2 overflow-hidden p-2.5',
+          overdue && 'border-[var(--danger)]',
+          highlighted && priorityHighlightClass(task.priority),
+        )}
         draggable={task.canMove}
         onDragStart={(event: React.DragEvent) => event.dataTransfer.setData('text/plain', task.id)}
       >
         <div className="flex flex-wrap items-center gap-1.5">
+          {highlighted ? <UrgentPriorityBadge priority={task.priority} /> : null}
           {task.code ? <span className="font-mono text-xs text-fg-subtle">{task.code}</span> : null}
           {task.pullRequest ? <PullRequestBadge task={task} /> : null}
           {task.initiativeId ? <Badge tone="info">{task.initiativeId}</Badge> : null}
@@ -560,6 +579,18 @@ function TaskCard({ task, view, myUserId }: { task: DeptTaskView; view: TechSpri
                 onCommit={(dueDate) => plan.run({ taskId: task.id, dueDate })}
               />
             </div>
+            <Select
+              value={task.priority}
+              disabled={busy}
+              aria-label={`Prioridad de “${task.title}”`}
+              onChange={(event) => plan.run({ taskId: task.id, priority: event.target.value as PriorityLevel })}
+            >
+              {PRIORITY_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  Prioridad {PRIORITY_LABELS[level].toLowerCase()}
+                </option>
+              ))}
+            </Select>
           </div>
         ) : (
           <div className="flex flex-wrap gap-1.5">
@@ -739,6 +770,7 @@ function Backlog({ view }: { view: TechSprintView }) {
         <ul className="divide-y divide-border">
           {backlog.map((task) => (
             <li key={task.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <UrgentPriorityBadge priority={task.priority} />
               {task.code ? <span className="font-mono text-xs text-fg-subtle">{task.code}</span> : null}
               <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{task.title}</span>
               <span className="text-xs text-fg-muted tabular-nums">
@@ -797,6 +829,7 @@ function TaskDialog({ view, onClose }: { view: TechSprintView; onClose: () => vo
   const [description, setDescription] = React.useState('');
   const [assigneeId, setAssigneeId] = React.useState('');
   const [hours, setHours] = React.useState('');
+  const [priority, setPriority] = React.useState<PriorityLevel>('NORMAL');
   const [sprintId, setSprintId] = React.useState(view.selected?.id ?? '');
   const sprintEnd = view.sprints.find((sprint) => sprint.id === sprintId)?.endDate ?? '';
   const [dueDate, setDueDate] = React.useState(sprintEnd);
@@ -813,6 +846,7 @@ function TaskDialog({ view, onClose }: { view: TechSprintView; onClose: () => vo
         title,
         description,
         department: 'TECH',
+        priority,
         assigneeId: assigneeId || null,
         estimatedHours: parsedHours === null ? null : Math.round(parsedHours * 2) / 2,
         sprintId: sprintId || null,
@@ -856,6 +890,16 @@ function TaskDialog({ view, onClose }: { view: TechSprintView; onClose: () => vo
                   {view.people.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tech-priority">Prioridad</Label>
+                <Select id="tech-priority" value={priority} onChange={(event) => setPriority(event.target.value as PriorityLevel)}>
+                  {PRIORITY_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {PRIORITY_LABELS[level]}
                     </option>
                   ))}
                 </Select>

@@ -21,6 +21,7 @@ import type {
   User,
   WorkflowStage,
 } from './types';
+import type { ProductIdea, ProductIdeaComment, ProductIdeaSupport } from './idea';
 import { SEED_CHECKLIST_ITEMS, SEED_STAGES, STAGE_ID_BY_KEY, checklistItemId } from './workflow';
 import type { Department, StageKey, StopReason, TshirtSize } from './enums';
 import { requirementFor, signoffsFor } from './signoffs';
@@ -82,6 +83,10 @@ export interface SeedData {
   stageSignoffs?: StageSignoff[];
   stageNotes?: StageNote[];
   customChecks?: CustomCheck[];
+  /** Opcionales: las semillas y snapshots anteriores a Ideas / Backlog no los traen. */
+  productIdeas?: ProductIdea[];
+  productIdeaComments?: ProductIdeaComment[];
+  productIdeaSupports?: ProductIdeaSupport[];
 }
 
 /** Claves legibles de los usuarios semilla; sus `id` son UUID como exige el DDL. */
@@ -1325,8 +1330,12 @@ export function buildSeedData(now: Date = new Date()): SeedData {
   activityLog.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
   const { deptTasks, deptTaskNotes, deptTaskNoteRevisions } = seedDeptTaskNotes(hoursAgo);
+  const { productIdeas, productIdeaComments, productIdeaSupports } = seedProductIdeas(hoursAgo);
 
   return {
+    productIdeas,
+    productIdeaComments,
+    productIdeaSupports,
     deptTasks,
     deptTaskNotes,
     deptTaskNoteRevisions,
@@ -1373,6 +1382,7 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
 } {
   const task = (overrides: Partial<DeptTask> & Pick<DeptTask, 'id' | 'title' | 'department' | 'status' | 'createdBy'>): DeptTask => ({
     description: '',
+    priority: 'NORMAL',
     assigneeId: null,
     initiativeId: null,
     dueDate: null,
@@ -1407,6 +1417,7 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
       description: SEED_LONG_DESCRIPTION,
       department: 'PRODUCT',
       status: 'DOING',
+      priority: 'HIGH',
       assigneeId: SEED_USER_IDS.nuria,
       createdBy: SEED_USER_IDS.clara,
     }),
@@ -1424,6 +1435,7 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
       title: 'Actualizar el glosario de términos clínicos',
       department: 'PRODUCT',
       status: 'TODO',
+      priority: 'CRITICAL',
       createdBy: SEED_USER_IDS.clara,
       createdAt: hoursAgo(30),
       updatedAt: hoursAgo(30),
@@ -1483,4 +1495,96 @@ function seedDeptTaskNotes(hoursAgo: (hours: number) => string): {
   ];
 
   return { deptTasks, deptTaskNotes, deptTaskNoteRevisions };
+}
+
+/** Ideas / Backlog de la demo (ficticias): una en valoración con conversación, una aprobada y una en el cajón. */
+export const SEED_IDEA_IDS = {
+  reminders: '5eed1dea-0000-4000-8000-000000000001',
+  journal: '5eed1dea-0000-4000-8000-000000000002',
+  gamification: '5eed1dea-0000-4000-8000-000000000003',
+} as const;
+
+function seedProductIdeas(hoursAgo: (hours: number) => string): {
+  productIdeas: ProductIdea[];
+  productIdeaComments: ProductIdeaComment[];
+  productIdeaSupports: ProductIdeaSupport[];
+} {
+  const idea = (
+    overrides: Partial<ProductIdea> & Pick<ProductIdea, 'id' | 'title' | 'description' | 'proposingDepartment' | 'createdBy'>,
+  ): ProductIdea => ({
+    expectedImpact: 'MEDIUM',
+    impactNotes: '',
+    status: 'NEW',
+    statusReason: null,
+    statusChangedBy: null,
+    statusChangedAt: null,
+    promotedInitiativeId: null,
+    createdAt: hoursAgo(24 * 5),
+    updatedAt: hoursAgo(24 * 5),
+    ...overrides,
+  });
+
+  const productIdeas: ProductIdea[] = [
+    idea({
+      id: SEED_IDEA_IDS.reminders,
+      title: 'Recordatorios de sesión por mensaje',
+      description: 'Enviar un recordatorio 24 horas antes de cada sesión para reducir las ausencias.',
+      proposingDepartment: 'PRODUCT',
+      expectedImpact: 'HIGH',
+      impactNotes: 'Menos sesiones perdidas y mejor adherencia al tratamiento.',
+      status: 'EVALUATING',
+      statusChangedBy: SEED_USER_IDS.clara,
+      statusChangedAt: hoursAgo(48),
+      createdBy: SEED_USER_IDS.nuria,
+    }),
+    idea({
+      id: SEED_IDEA_IDS.journal,
+      title: 'Diario emocional guiado entre sesiones',
+      description: 'Preguntas breves diarias que la persona responde en la app y su terapeuta revisa antes de la sesión.',
+      proposingDepartment: 'PSYCHOLOGY',
+      status: 'APPROVED',
+      statusChangedBy: SEED_USER_IDS.ana,
+      statusChangedAt: hoursAgo(20),
+      createdBy: SEED_USER_IDS.ana,
+      createdAt: hoursAgo(24 * 9),
+    }),
+    idea({
+      id: SEED_IDEA_IDS.gamification,
+      title: 'Insignias por constancia en los ejercicios',
+      description: 'Premiar con insignias la constancia en los ejercicios para aumentar el uso de la app.',
+      proposingDepartment: 'PRODUCT',
+      expectedImpact: 'LOW',
+      status: 'SHELVED',
+      statusReason: 'Psicología desaconseja la gamificación en este contexto clínico por ahora.',
+      statusChangedBy: SEED_USER_IDS.clara,
+      statusChangedAt: hoursAgo(24 * 3),
+      createdBy: SEED_USER_IDS.nuria,
+      createdAt: hoursAgo(24 * 12),
+    }),
+  ];
+
+  const productIdeaComments: ProductIdeaComment[] = [
+    {
+      id: '5eed1dea-0000-4000-8000-0000000000c1',
+      ideaId: SEED_IDEA_IDS.reminders,
+      body: 'Técnicamente es sencillo con notificaciones push; por SMS habría coste por envío.',
+      authorId: SEED_USER_IDS.sonia,
+      authorDepartment: 'TECH',
+      createdAt: hoursAgo(40),
+    },
+    {
+      id: '5eed1dea-0000-4000-8000-0000000000c2',
+      ideaId: SEED_IDEA_IDS.reminders,
+      body: 'Necesitamos consentimiento expreso para el canal y no incluir datos clínicos en el texto.',
+      authorId: SEED_USER_IDS.rosa,
+      authorDepartment: 'LEGAL',
+      createdAt: hoursAgo(30),
+    },
+  ];
+
+  const productIdeaSupports: ProductIdeaSupport[] = [SEED_USER_IDS.sonia, SEED_USER_IDS.ana, SEED_USER_IDS.diego].map(
+    (userId) => ({ ideaId: SEED_IDEA_IDS.reminders, userId, isActive: true, updatedAt: hoursAgo(36) }),
+  );
+
+  return { productIdeas, productIdeaComments, productIdeaSupports };
 }

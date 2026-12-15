@@ -108,3 +108,24 @@ export const MAX_FEEDBACK_IMAGE_BYTES = 4 * 1024 * 1024;
 /** Longitud del texto de feedback del equipo. */
 export const MIN_FEEDBACK_MESSAGE = 10;
 export const MAX_FEEDBACK_MESSAGE = 2000;
+
+/**
+ * Ideas / Backlog de producto. Idénticos a los CHECK de `db/15-product-ideas.sql`.
+ * Título y descripción usan los mismos límites que una iniciativa para que
+ * promover una idea aprobada nunca choque con la validación de la iniciativa.
+ */
+export const MIN_IDEA_TITLE = MIN_INITIATIVE_TITLE;
+export const MAX_IDEA_TITLE = 120;
+export const MIN_IDEA_DESCRIPTION = MIN_INITIATIVE_DESCRIPTION;
+export const MAX_IDEA_DESCRIPTION = MAX_INITIATIVE_DESCRIPTION;
+export const MAX_IDEA_IMPACT_NOTES = 1000;
+export const MAX_IDEA_STATUS_REASON = 500;
+export const MIN_IDEA_COMMENT = 2;
+export const MAX_IDEA_COMMENT = 2000;
+
+/**
+ * Devolver una iniciativa a una fase previa (solo Dirección): el motivo pesa
+ * como una nota de avance, porque anula aprobaciones y reabre trabajo.
+ */
+export const MIN_RETURN_REASON = 20;
+export const MAX_RETURN_REASON = 1000;

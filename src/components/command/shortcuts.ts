@@ -5,6 +5,7 @@ export const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ['/'], label: 'Filtrar el tablero' },
   { keys: ['G', 'M'], label: 'Ir a Mi trabajo' },
   { keys: ['G', 'B'], label: 'Ir al tablero' },
+  { keys: ['G', 'E'], label: 'Ir a Ideas / Backlog' },
   { keys: ['G', 'I'], label: 'Ir a iniciativas finalizadas' },
   { keys: ['G', 'R'], label: 'Ir al radar de esperas' },
   { keys: ['G', 'D'], label: 'Ir al panel de dirección' },

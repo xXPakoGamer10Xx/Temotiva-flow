@@ -202,6 +202,57 @@
     box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--info) 22%, transparent);
   }
 
+  /*
+   * Tonos sólidos de alto contraste: solo para la etiqueta de prioridad
+   * destacada (feedback del buzón, Anda · Legal). El texto toma el color de la
+   * superficie, así que contrasta tanto en claro (fondo oscuro, texto blanco)
+   * como en oscuro (fondo claro, texto casi negro).
+   */
+  .tone-danger-solid {
+    background-color: var(--danger);
+    color: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--danger);
+  }
+
+  .tone-warning-solid {
+    background-color: var(--warning);
+    color: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--warning);
+  }
+
+  /*
+   * Tarjeta destacada por prioridad: franja izquierda gruesa, contorno del tono
+   * y un tinte sutil sobre la superficie. Se pinta con pseudo-elemento, contorno
+   * e imagen de fondo para no pelearse con las utilidades de borde, sombra y
+   * fondo de la tarjeta. Necesita un ancestro posicionado (`relative`).
+   */
+  .priority-critical,
+  .priority-high {
+    --priority-tone: var(--danger);
+    background-image: linear-gradient(
+      color-mix(in oklch, var(--priority-tone) 7%, transparent),
+      color-mix(in oklch, var(--priority-tone) 7%, transparent)
+    );
+    outline: 1px solid color-mix(in oklch, var(--priority-tone) 45%, transparent);
+    outline-offset: -1px;
+  }
+
+  .priority-high {
+    --priority-tone: var(--warning);
+  }
+
+  .priority-critical::before,
+  .priority-high::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 4px;
+    background-color: var(--priority-tone);
+    pointer-events: none;
+    z-index: 1;
+  }
+
   /* Elevación al pasar por encima: el borde se afirma y la tarjeta flota 1 px. */
   .card-hover {
     transition:

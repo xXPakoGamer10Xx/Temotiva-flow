@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { DEPARTMENTS, TASK_STATUSES } from '@/domain/enums';
+import { DEPARTMENTS, PRIORITY_LEVELS, TASK_STATUSES } from '@/domain/enums';
 import { MAX_TASK_DESCRIPTION, MAX_TASK_HOURS, MAX_TASK_TITLE, MIN_TASK_TITLE } from '@/domain/rules';
 import { assignDeptTask, createDeptTask, moveDeptTask, planDeptTask, removeDeptTask } from '@/server/services/dept-tasks';
 import { markDeptTaskRead } from '@/server/services/dept-task-reads';
@@ -27,6 +27,7 @@ const createSchema = z.object({
     .max(MAX_TASK_DESCRIPTION, `La descripción admite hasta ${MAX_TASK_DESCRIPTION} caracteres.`)
     .optional(),
   department: z.enum(DEPARTMENTS).optional(),
+  priority: z.enum(PRIORITY_LEVELS).optional(),
   assigneeId: z.string().min(1).nullish(),
   initiativeId: z.string().min(1).nullish(),
   dueDate: z.string().min(1).nullish(),
@@ -71,6 +72,7 @@ export async function planDeptTaskAction(input: unknown): Promise<ActionResult<u
       dueDate: z.string().min(1).nullable().optional(),
       estimatedHours: z.number().min(0).max(MAX_TASK_HOURS).nullable().optional(),
       sprintId: z.string().min(1).nullable().optional(),
+      priority: z.enum(PRIORITY_LEVELS).optional(),
     }),
     input,
     handler: async ({ store, session, input: data }) => {

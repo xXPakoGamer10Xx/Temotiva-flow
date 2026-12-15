@@ -19,12 +19,14 @@ import {
   finalizeInitiative,
   reassignOwner,
   restoreInitiative,
+  returnInitiativeToPreviousStage,
   updateInitiative,
 } from '@/server/services/initiatives';
 import { removeAttachment } from '@/server/services/attachments';
 import { restoreStage, skipStage } from '@/server/services/stage-route';
 import { type ActionResult, initiativeIdSchema, runAction } from './shared';
 import { advanceNoteSchema, initiativeDescriptionSchema } from './signoff-schemas';
+import { returnInitiativeSchema } from './initiative-return-schemas';
 
 const linkSchema = z.object({
   kind: z.enum(LINK_KINDS),
@@ -307,6 +309,18 @@ export async function removeAttachmentAction(input: unknown): Promise<ActionResu
     handler: async ({ store, session, input: data }) => {
       await removeAttachment(store, session, data);
       return undefined;
+    },
+  });
+}
+
+/** Devolver a una fase previa: solo Dirección; el servicio valida rol, fase destino y motivo. */
+export async function returnInitiativeAction(input: unknown): Promise<ActionResult<{ toStageName: string }>> {
+  return runAction({
+    schema: returnInitiativeSchema,
+    input,
+    handler: async ({ store, session, input: data }) => {
+      const result = await returnInitiativeToPreviousStage(store, session, data);
+      return { toStageName: result.toStage.name };
     },
   });
 }

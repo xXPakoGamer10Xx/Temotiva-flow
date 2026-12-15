@@ -34,6 +34,7 @@ const PUSH_ACTION_TYPES: ReadonlySet<string> = new Set([
   'DEPENDENCY_RESOLVED',
   'DEPARTMENT_REQUEST_RESOLVED',
   'STAGE_TRANSITION',
+  'STAGE_RETURNED',
   'OWNER_REASSIGNED',
   'INITIATIVE_CREATED',
   'EXCEPTION_OVERRIDE',
@@ -160,8 +161,9 @@ async function draftFor(store: DataStore, entry: ActivityLogEntry, initiative: I
       };
     }
 
-    // E7 · la iniciativa entra en una fase cuya área dueña es la mía.
-    case 'STAGE_TRANSITION': {
+    // E7 · la iniciativa entra en una fase cuya área dueña es la mía (avance o devolución).
+    case 'STAGE_TRANSITION':
+    case 'STAGE_RETURNED': {
       const owner = department(value.ownerDepartment);
       const stageKey = stage(value.stageKey);
       if (!owner || !stageKey || !initiative) return null;

@@ -253,6 +253,45 @@ export function canManageFeedback(session: SessionContext): boolean {
   return session.role !== 'MEMBER';
 }
 
+/**
+ * Devolver una iniciativa a una fase previa: solo Dirección. Ningún LEAD ni
+ * MEMBER, ni siquiera del área propietaria, la mueve hacia atrás.
+ */
+export function canReturnInitiative(session: SessionContext): boolean {
+  return isExecutive(session);
+}
+
+/**
+ * Ideas / Backlog: proponer una idea en nombre de un área exige pertenecer a
+ * ella (Dirección, cualquiera). Comentar y apoyar está abierto a todos.
+ */
+export function canProposeIdea(session: SessionContext, department: Department): boolean {
+  return isExecutive(session) || belongsTo(session, department);
+}
+
+/**
+ * Madurar una idea dentro de /ideas (Nueva, En valoración, Aprobada, En el
+ * cajón): el LEAD del área proponente, los LEAD de Producto y Psicología
+ * (dueños de Ideación) o Dirección.
+ */
+export function canManageIdea(session: SessionContext, idea: { proposingDepartment: Department }): boolean {
+  return (
+    isExecutive(session) ||
+    isLeadOf(session, idea.proposingDepartment) ||
+    isLeadOf(session, 'PRODUCT') ||
+    isLeadOf(session, 'PSYCHOLOGY')
+  );
+}
+
+/**
+ * Enviar una idea aprobada a Ideación (crearla como iniciativa en el tablero).
+ * Ideación es responsabilidad de Producto y Psicología: solo sus LEAD o
+ * Dirección, aunque la idea la haya propuesto y aprobado otra área.
+ */
+export function canPromoteIdea(session: SessionContext): boolean {
+  return isExecutive(session) || isLeadOf(session, 'PRODUCT') || isLeadOf(session, 'PSYCHOLOGY');
+}
+
 /** Cada responsable (y Dirección) decide si recibe sus propias notificaciones. */
 export function canChooseOwnNotifications(session: SessionContext): boolean {
   return session.role !== 'MEMBER';

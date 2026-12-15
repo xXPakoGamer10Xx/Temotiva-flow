@@ -72,6 +72,7 @@ function makeTask(overrides: Partial<DeptTask> = {}): DeptTask {
   return {
     id: '66666666-6666-4666-8666-666666666666',
     title: 'CENTINELA tarea',
+    priority: 'NORMAL',
     description: 'CENTINELA descripción',
     department: 'TECH',
     status: 'TODO',
@@ -224,6 +225,19 @@ describe('destinatarios por evento (E1–E10)', () => {
     });
     const targets = await resolvePushTargets(store, entry);
     expect(sorted(targets?.userIds)).toEqual(idsOf(p.designMember, p.designLead));
+    expect(targets?.message).toMatchObject({ kind: 'ENTERED_BOARD', body: 'Diseño · Diseño' });
+  });
+
+  it('E7 · devolución a fase previa: avisa al área dueña destino sin incluir a Dirección', async () => {
+    const { store, p } = setup();
+    const entry = entryOf('STAGE_RETURNED', p.executive, {
+      fromStageId: STAGE_ID_BY_KEY.DEV,
+      toStageId: STAGE_ID_BY_KEY.CO_DESIGN,
+      newValue: { stageKey: 'CO_DESIGN', ownerDepartment: 'DESIGN' },
+    });
+    const targets = await resolvePushTargets(store, entry);
+    expect(sorted(targets?.userIds)).toEqual(idsOf(p.designMember, p.designLead));
+    expect(targets?.userIds).not.toContain(p.executive.id);
     expect(targets?.message).toMatchObject({ kind: 'ENTERED_BOARD', body: 'Diseño · Diseño' });
   });
 

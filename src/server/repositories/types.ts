@@ -27,12 +27,31 @@ import type { DepartmentRequest, DepartmentRequestAttachment, DepartmentRequestS
 import type { PushSubscriptionRecord, SleRiskNotice } from '@/domain/push';
 import type { DeptTaskReadCycle } from '@/domain/task-read';
 import type { DeptTaskNote, DeptTaskNoteRevision } from '@/domain/task-note';
+import type { IdeaStatus } from '@/domain/enums';
+import type { ProductIdea, ProductIdeaComment, ProductIdeaSupport } from '@/domain/idea';
+
+/**
+ * Cambio de estado de una idea. `promotedInitiativeId` solo se envía al
+ * enlazar la iniciativa recién creada; entonces exige que aún no tuviera una.
+ */
+export type IdeaTransitionPatch = Pick<
+  ProductIdea,
+  'status' | 'statusReason' | 'statusChangedBy' | 'statusChangedAt' | 'updatedAt'
+> & { promotedInitiativeId?: string };
 
 /** Campos de una tarea de área que se pueden cambiar tras crearla. */
 export type DeptTaskPatch = Partial<
   Pick<
     DeptTask,
-    'status' | 'assigneeId' | 'isArchived' | 'updatedAt' | 'dueDate' | 'estimatedHours' | 'sprintId' | 'pullRequest'
+    | 'status'
+    | 'priority'
+    | 'assigneeId'
+    | 'isArchived'
+    | 'updatedAt'
+    | 'dueDate'
+    | 'estimatedHours'
+    | 'sprintId'
+    | 'pullRequest'
   >
 >;
 
@@ -104,6 +123,22 @@ export interface DataStore {
     expectedStageId: number;
     patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
     note: StageNote;
+  }): Promise<Initiative | null>;
+  /**
+   * Devolución a una fase previa (solo Dirección), atómica: aplica el patch a la
+   * iniciativa, anula las aprobaciones vivas de `resetSignoffStageIds` (vuelven
+   * a exigirse al avanzar de nuevo) y limpia `sle_risk_notices` de esas fases
+   * para que el cron vuelva a vigilar su SLE, solo si sigue en
+   * `expectedStageId` y abierta. Devuelve `null` si otra petición se adelantó
+   * (nada se escribe). El historial de las aprobaciones anuladas vive en la
+   * caja negra.
+   */
+  returnInitiativeToStage(input: {
+    initiativeId: string;
+    expectedStageId: number;
+    patch: Partial<Omit<Initiative, 'id' | 'createdAt' | 'createdBy'>>;
+    resetSignoffStageIds: number[];
+    resetAt: string;
   }): Promise<Initiative | null>;
   /** Incluye las retiradas: quien pinta decide si las muestra. */
   listCustomChecks(initiativeId: string): Promise<CustomCheck[]>;
@@ -214,6 +249,25 @@ export interface DataStore {
   /** Añade una imagen a un feedback ya creado. */
   appendFeedbackImage(id: string, image: FeedbackImage): Promise<FeedbackItem>;
   updateFeedbackStatus(id: string, status: FeedbackStatus, updatedBy: string, updatedAt: string): Promise<FeedbackItem>;
+
+  // --- Ideas / Backlog de producto (feedback del buzón) -------------------------
+  /** Todas, de la más reciente a la más antigua. */
+  listIdeas(): Promise<ProductIdea[]>;
+  ideaById(id: string): Promise<ProductIdea | null>;
+  insertIdea(idea: ProductIdea): Promise<ProductIdea>;
+  /**
+   * Transición condicional y atómica: solo si la idea sigue en `from` (y, al
+   * enlazar, sin iniciativa). Devuelve `null` si otra petición se adelantó;
+   * nada se escribe. Lanza si la idea no existe.
+   */
+  transitionIdea(id: string, from: IdeaStatus, patch: IdeaTransitionPatch): Promise<ProductIdea | null>;
+  /** De una idea (o de todas), en orden cronológico. Append-only. */
+  listIdeaComments(ideaId?: string): Promise<ProductIdeaComment[]>;
+  insertIdeaComment(comment: ProductIdeaComment): Promise<ProductIdeaComment>;
+  /** De una idea (o de todas), activos y retirados. */
+  listIdeaSupports(ideaId?: string): Promise<ProductIdeaSupport[]>;
+  /** Alta o cambio del apoyo de una persona (una fila por idea y persona). */
+  setIdeaSupport(support: ProductIdeaSupport): Promise<ProductIdeaSupport>;
 
   // --- Pasos propios (privados) -------------------------------------------------
   /** Siempre acotado a una persona: nadie lista los pasos de otra. */

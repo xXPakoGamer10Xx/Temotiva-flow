@@ -293,6 +293,11 @@ export interface DeptTask {
   description: string;
   department: Department;
   status: TaskStatus;
+  /**
+   * Prioridad de la tarea (feedback de Anda · Legal): mismos niveles que las
+   * iniciativas; NORMAL por defecto. Alta y Crítica se destacan en las vistas.
+   */
+  priority: PriorityLevel;
   assigneeId: string | null;
   /** Iniciativa TEMO-XXX opcional a la que se vincula. */
   initiativeId: string | null;

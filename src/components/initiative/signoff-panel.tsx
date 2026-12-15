@@ -54,6 +54,7 @@ export function SignoffSummary({ signoff }: { signoff: SignoffView }) {
         {signoff.approvedAt ? <span className="tabular-nums">{formatDateTime(signoff.approvedAt)}</span> : null}
         {signoff.tshirtSize ? <Badge tone="info">T-shirt {TSHIRT_SIZE_LABELS[signoff.tshirtSize]}</Badge> : null}
         {signoff.noObservations ? <Badge tone="neutral">Sin observaciones</Badge> : null}
+        {!signoff.note && signoff.hadNote ? <Badge tone="neutral">Con consideraciones</Badge> : null}
       </div>
       {signoff.note ? (
         <p className="whitespace-pre-line text-xs leading-relaxed text-fg-muted">{signoff.note}</p>

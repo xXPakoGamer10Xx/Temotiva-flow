@@ -1,15 +1,16 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react';
-import { DEPARTMENTS, TASK_STATUSES } from '@/domain/enums';
-import type { Department, TaskStatus } from '@/domain/enums';
-import { DEPARTMENT_LABELS, TASK_STATUS_LABELS } from '@/domain/labels';
+import { ArrowLeft, ArrowRight, Flame, Plus, Trash2, UserX } from 'lucide-react';
+import { DEPARTMENTS, PRIORITY_LEVELS, TASK_STATUSES } from '@/domain/enums';
+import type { Department, PriorityLevel, TaskStatus } from '@/domain/enums';
+import { DEPARTMENT_LABELS, PRIORITY_LABELS, TASK_STATUS_LABELS } from '@/domain/labels';
 import { MAX_TASK_DESCRIPTION, MAX_TASK_TITLE } from '@/domain/rules';
 import {
   assignDeptTaskAction,
   createDeptTaskAction,
   moveDeptTaskAction,
+  planDeptTaskAction,
   removeDeptTaskAction,
 } from '@/server/actions/dept-tasks';
 import type { DeptTaskView, TasksPageView } from '@/server/services/dept-tasks';
@@ -27,9 +28,18 @@ import {
 import { Badge, Card, EmptyState, Input, Label, SectionLabel, Select, Textarea } from '@/components/ui/primitives';
 import { CharCounter } from '@/components/ui/char-counter';
 import { formatDate } from '@/lib/utils';
+import { isUnassignedOpenTask, isUrgentOpenTask } from '@/domain/work-filters';
+import { UrgentPriorityBadge, priorityHighlightClass } from '@/components/shared/priority-highlight';
+import { cn } from '@/lib/utils';
+import { FilterChip, FilterCount } from '@/components/shared/filter-chip';
 import { TaskReadStatus } from './task-read-status';
 import { TaskDetailDialog } from './task-detail-dialog';
 import { TaskNoteSignal } from './task-note-signal';
+
+/** Orden de urgencia: Crítica primero. Igual que el tablero de iniciativas. */
+function priorityRank(priority: PriorityLevel): number {
+  return { CRITICAL: 4, HIGH: 3, NORMAL: 2, LOW: 1 }[priority];
+}
 
 const todayKey = (): string => new Date().toISOString().slice(0, 10);
 
@@ -44,12 +54,22 @@ export function TasksBoard({
   myUserId,
 }: TasksPageView & { myUserId: string }) {
   const [onlyMine, setOnlyMine] = React.useState(false);
+  // Feedback (Juan · Tech): ver de un vistazo lo que nadie ha tomado.
+  const [onlyUnassigned, setOnlyUnassigned] = React.useState(false);
+  // Feedback (Anda · Legal): localizar al instante las de prioridad Alta o Crítica.
+  const [onlyUrgent, setOnlyUrgent] = React.useState(false);
   const [area, setArea] = React.useState<'ALL' | Department>('ALL');
   const [creating, setCreating] = React.useState(false);
 
   const areasPresent = DEPARTMENTS.filter((department) => tasks.some((task) => task.department === department));
-  const visible = tasks.filter(
-    (task) => (!onlyMine || task.assigneeId === myUserId) && (area === 'ALL' || task.department === area),
+  const inArea = tasks.filter((task) => area === 'ALL' || task.department === area);
+  const unassignedCount = inArea.filter(isUnassignedOpenTask).length;
+  const urgentCount = inArea.filter(isUrgentOpenTask).length;
+  const visible = inArea.filter(
+    (task) =>
+      (!onlyMine || task.assigneeId === myUserId) &&
+      (!onlyUnassigned || isUnassignedOpenTask(task)) &&
+      (!onlyUrgent || isUrgentOpenTask(task)),
   );
 
   return (
@@ -57,9 +77,38 @@ export function TasksBoard({
       <div className="flex flex-wrap items-center gap-2">
         <SectionLabel className="mr-auto">Tareas ({visible.length})</SectionLabel>
         <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-          <input type="checkbox" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={onlyMine}
+            onChange={(event) => {
+              setOnlyMine(event.target.checked);
+              if (event.target.checked) setOnlyUnassigned(false);
+            }}
+          />
           Solo las mías
         </label>
+        <FilterChip
+          active={onlyUnassigned}
+          title="Tareas abiertas que nadie lleva todavía"
+          onClick={() => {
+            setOnlyUnassigned(!onlyUnassigned);
+            if (!onlyUnassigned) setOnlyMine(false);
+          }}
+        >
+          <UserX className="size-3" aria-hidden />
+          Sin asignar
+          <FilterCount value={unassignedCount} />
+        </FilterChip>
+        <FilterChip
+          active={onlyUrgent}
+          tone="danger"
+          title="Solo prioridad Alta o Crítica"
+          onClick={() => setOnlyUrgent(!onlyUrgent)}
+        >
+          <Flame className="size-3" aria-hidden />
+          Prioritarias
+          <FilterCount value={urgentCount} />
+        </FilterChip>
         {areasPresent.length > 1 ? (
           <div className="w-full sm:w-48">
             <Select value={area} onChange={(event) => setArea(event.target.value as 'ALL' | Department)} aria-label="Filtrar por área">
@@ -123,8 +172,12 @@ function Column({
   const [over, setOver] = React.useState(false);
   const [showAll, setShowAll] = React.useState(false);
 
-  const capped = status === 'DONE' && !showAll && tasks.length > DONE_VISIBLE;
-  const shown = capped ? tasks.slice(0, DONE_VISIBLE) : tasks;
+  // Las urgentes, arriba de su columna (sort estable: a igualdad, el orden de
+  // siempre). Las hechas conservan su orden, de la más reciente a la más antigua.
+  const ordered =
+    status === 'DONE' ? tasks : [...tasks].sort((a, b) => priorityRank(b.priority) - priorityRank(a.priority));
+  const capped = status === 'DONE' && !showAll && ordered.length > DONE_VISIBLE;
+  const shown = capped ? ordered.slice(0, DONE_VISIBLE) : ordered;
 
   return (
     <section
@@ -167,6 +220,7 @@ function TaskCard({ task, people, myUserId }: { task: DeptTaskView; people: Task
   const move = useAction(moveDeptTaskAction);
   const assign = useAction(assignDeptTaskAction, { success: 'Tarea asignada' });
   const remove = useAction(removeDeptTaskAction, { success: 'Tarea retirada' });
+  const plan = useAction(planDeptTaskAction, { success: 'Prioridad actualizada' });
   // Spec 006: el título abre el detalle con la descripción completa y las notas.
   const [detailOpen, setDetailOpen] = React.useState(false);
 
@@ -174,16 +228,19 @@ function TaskCard({ task, people, myUserId }: { task: DeptTaskView; people: Task
   const prev = TASK_STATUSES[index - 1];
   const next = TASK_STATUSES[index + 1];
   const overdue = task.dueDate !== null && task.status !== 'DONE' && task.dueDate < todayKey();
-  const busy = move.isPending || assign.isPending || remove.isPending;
+  const busy = move.isPending || assign.isPending || remove.isPending || plan.isPending;
+  // Una tarea hecha ya no necesita llamar la atención.
+  const highlighted = isUrgentOpenTask(task);
   const candidates = people.filter((person) => person.departments.includes(task.department));
 
   return (
     <li>
       <Card
-        className="space-y-2 p-3"
+        className={cn('relative space-y-2 overflow-hidden p-3', highlighted && priorityHighlightClass(task.priority))}
         draggable={task.canMove}
         onDragStart={(event: React.DragEvent) => event.dataTransfer.setData('text/plain', task.id)}
       >
+        {highlighted ? <UrgentPriorityBadge priority={task.priority} /> : null}
         <button
           type="button"
           onClick={() => setDetailOpen(true)}
@@ -198,6 +255,7 @@ function TaskCard({ task, people, myUserId }: { task: DeptTaskView; people: Task
         ) : null}
         <div className="flex flex-wrap gap-1.5">
           {task.code ? <Badge tone="neutral" className="font-mono">{task.code}</Badge> : null}
+          {task.priority === 'LOW' ? <Badge tone="neutral">Prioridad baja</Badge> : null}
           <Badge tone="accent">{DEPARTMENT_LABELS[task.department]}</Badge>
           {task.initiativeId ? <Badge tone="info">{task.initiativeId}</Badge> : null}
           {task.dueDate ? (
@@ -224,6 +282,20 @@ function TaskCard({ task, people, myUserId }: { task: DeptTaskView; people: Task
             {candidates.map((person) => (
               <option key={person.id} value={person.id}>
                 {person.name}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        {task.canManage ? (
+          <Select
+            value={task.priority}
+            disabled={busy}
+            aria-label={`Prioridad de “${task.title}”`}
+            onChange={(event) => plan.run({ taskId: task.id, priority: event.target.value as PriorityLevel })}
+          >
+            {PRIORITY_LEVELS.map((level) => (
+              <option key={level} value={level}>
+                Prioridad {PRIORITY_LABELS[level].toLowerCase()}
               </option>
             ))}
           </Select>
@@ -258,7 +330,7 @@ function TaskCard({ task, people, myUserId }: { task: DeptTaskView; people: Task
             </button>
           ) : null}
         </div>
-        <ActionError message={move.error ?? assign.error ?? remove.error} />
+        <ActionError message={move.error ?? assign.error ?? remove.error ?? plan.error} />
       </Card>
       {detailOpen ? <TaskDetailDialog task={task} onClose={() => setDetailOpen(false)} /> : null}
     </li>
@@ -283,6 +355,7 @@ function CreateDialog({
   const [assigneeId, setAssigneeId] = React.useState('');
   const [initiativeId, setInitiativeId] = React.useState('');
   const [dueDate, setDueDate] = React.useState('');
+  const [priority, setPriority] = React.useState<PriorityLevel>('NORMAL');
 
   const candidates = people.filter((person) => person.departments.includes(department));
 
@@ -293,6 +366,7 @@ function CreateDialog({
         title,
         description,
         department,
+        priority,
         assigneeId: assigneeId || null,
         initiativeId: initiativeId || null,
         dueDate: dueDate || null,
@@ -362,6 +436,16 @@ function CreateDialog({
                 <Label htmlFor="task-due">Fecha límite (opcional)</Label>
                 <Input id="task-due" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="task-priority">Prioridad</Label>
+              <Select id="task-priority" value={priority} onChange={(event) => setPriority(event.target.value as PriorityLevel)}>
+                {PRIORITY_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {PRIORITY_LABELS[level]}
+                  </option>
+                ))}
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="task-initiative">Iniciativa (opcional)</Label>
